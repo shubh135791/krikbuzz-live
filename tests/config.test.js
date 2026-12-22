@@ -21,7 +21,10 @@ describe('startup configuration', () => {
   it('requires a production URI and accepts the Atlas SRV format', () => {
     expect(() => readConfig({ NODE_ENV: 'production' })).toThrow(/MONGODB_URI/)
     const env = { NODE_ENV: 'production', MONGODB_URI: 'mongodb+srv://example.mongodb.net/' }
-    expect(readConfig(env).database.dbName).toBe('krikbuzz_production')
+    expect(() => readConfig(env)).toThrow(/JWT_SECRET/)
+    const config = readConfig({ ...env, JWT_SECRET: 'x'.repeat(32) })
+    expect(config.database.dbName).toBe('krikbuzz_production')
+    expect(config.secureCookies).toBe(true)
   })
 
   it('never includes a bad connection string or password in a config error', () => {

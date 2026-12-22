@@ -3,6 +3,7 @@ import express from 'express'
 import cors from 'cors'
 import helmet from 'helmet'
 import { config } from './config/env.js'
+import { authRouter } from './routes/auth.js'
 import { healthRouter } from './routes/health.js'
 import { notFound, handleError } from './middleware/errors.js'
 
@@ -12,10 +13,13 @@ app.use(helmet())
 app.use(cors({ origin: config.clientOrigin }))
 app.use(express.json({ limit: '32kb' }))
 
-app.use('/api', healthRouter, notFound)
+app.use('/api', healthRouter, authRouter, notFound)
 
 // Only serve generated assets. The project root and .env stay private.
 app.use(express.static(resolve(import.meta.dirname, '../../client/dist')))
+app.get(['/login', '/signup', '/account', '/status'], (_req, res) => {
+  res.sendFile(resolve(import.meta.dirname, '../../client/dist/index.html'))
+})
 app.use(notFound)
 app.use(handleError)
 

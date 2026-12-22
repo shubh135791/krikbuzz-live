@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A cricket match centre in development with a React client, Express API and MongoDB. The current status page checks the HTTP server and database separately. Checks run on page load and whenever you select **Check again**.
+A cricket match centre in development with a React client, Express API and MongoDB. Fans can register, log in, view their account and log out. A private provisioning command creates administrators. The public /status page checks the HTTP server and database separately. Checks run on page load and whenever you select **Check again**.
 
 ## Run locally
 
@@ -24,7 +24,8 @@ To run the built UI and API from the same local Express process, stop the dev co
 | `npm run dev -w server` | Run the API with Nodemon |
 | `npm run dev -w client` | Run Vite only |
 | `npm test` | Run the isolated Vitest suites without requiring MongoDB |
-| `npm run test:db` | Run real transaction, reconnect and rollback tests against the test database |
+| `npm run test:db` | Run real authentication, authorization, transaction, reconnect and rollback tests against the test database |
+| `npm run admin:create` | Create one administrator from temporary environment variables |
 | `npm run build` | Build the React bundle into client/dist |
 | `npm start` | Run Express locally, serving the API and the built client when present |
 
@@ -41,8 +42,31 @@ Defaults work with the local Compose service. To override them, copy `.env.examp
 | `NODE_ENV` | development by default. Also accepts test or production. |
 | `MONGODB_URI` | Development connection string. Required explicitly in production mode. |
 | `MONGODB_TEST_URI` | Optional test-only connection string. Defaults to the local replica set independently of MONGODB_URI. |
+| `JWT_SECRET` | Use a private random secret of at least 32 bytes. Required in production. If omitted, local restarts invalidate sessions. |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | Temporary inputs to the private local admin command. |
 
 Mongoose selects the database explicitly by environment. Development uses krikbuzz_dev, tests use krikbuzz_test, and production mode uses krikbuzz_production. This selection takes precedence over a database name in the URI. Use a dedicated user with appropriate permissions for each external database. The integration tests use unique disposable documents and remove only those records.
+
+## Accounts and permissions
+
+Visit /signup and create a fan with a unique email and a password of at least eight characters (at most 72 UTF-8 bytes). Use /login for existing accounts. The app opens /account after authentication and preserves the original protected destination on a sign-in redirect. The public status link works without an account. Match actions and the simulator are outside this build.
+
+To test the admin role, set the three ADMIN variables in your private root .env with a new email and a strong, unique password. Run `npm run admin:create` once, then remove those variables. Log in with the new credentials and select **Verify admin access**. The command refuses to overwrite existing users. No shared test credentials are bundled.
+
+| Method and route | Input | Success |
+| --- | --- | --- |
+| POST /api/auth/signup | JSON with name, email, password | 201 with token and user |
+| POST /api/auth/login | JSON with email, password | 200 with token and user |
+| GET /api/auth/me | Authorization header | 200 with user |
+| POST /api/auth/logout | Authorization header | 204 and revocation of this session |
+| GET /api/admin/access | Admin authorization header | 200 with access granted |
+| GET /api/auth/session | Same-origin browser with X-Krikbuzz-Client set to web | 200 with the existing token and user, or a null user |
+
+Send `Authorization: Bearer <token>` on protected endpoints. The profile contains only id, name, email and role. Invalid input gives 400, missing or invalid credentials 401, insufficient role 403, duplicate email 409 and rate limits 429. Authentication requires a ready MongoDB replica set. Signup commits the user and session in one transaction.
+
+JWTs expire after one hour. The server checks the session and current database role on each protected request. React keeps its token in memory. Reloading uses an HttpOnly, SameSite=Strict session cookie scoped to /api/auth. Production enables Secure cookies and requires HTTPS. The cookie allows recovery only through the session endpoint, without extending the expiry. Logging out revokes that session on the server. Passwords are hashed with bcrypt at cost 12.
+
+The API limits failed login attempts to 10 and signup requests to 20 per client IP per 15 minutes, using process memory. For a deployment behind a proxy, configure trusted proxy boundaries and shared limits across instances. For local use, run the Vite proxy or use the Express build as described above.
 
 ## Status checks
 
@@ -63,3 +87,4 @@ If the database is down when Express starts, the API retries the initial connect
 | --- | --- | --- |
 | 22 Dec 2026 | Codex assisted with the workspace, Express health route, React status UI, tests and setup instructions. | Run the test and build commands, inspect the health endpoint and exercise retry. |
 | 22 Dec 2026 | Codex assisted with Mongoose configuration, replica set setup, readiness, local build serving and transaction tests. | Run both test suites and repeat the stop and recovery checks. |
+| 22 Dec 2026 | Codex assisted with accounts, role checks, React forms and integration tests. Image generation supplied the original cricket artwork. | Test signup, login, duplicate rejection, expired and revoked sessions, admin checks and mobile layouts. |

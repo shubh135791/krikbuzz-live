@@ -12,6 +12,10 @@ export function handleError(error, _req, res, next) {
     return res.status(413).json({ error: 'Request body too large' })
   }
 
-  console.error(error.message)
+  // Database exceptions may contain identifying user data.
+  console.error('Unhandled API error', error.name)
+  if (error.name === 'MongoServerSelectionError' || error.name === 'MongoNetworkError') {
+    return res.status(503).json({ error: 'Service temporarily unavailable.' })
+  }
   res.status(500).json({ error: 'Internal server error' })
 }

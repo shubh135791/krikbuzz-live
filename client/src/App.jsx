@@ -1,48 +1,65 @@
-import { Activity, RefreshCw } from 'lucide-react'
-import { useHealth } from './hooks/useHealth.js'
-import HealthDetails from './components/HealthDetails.jsx'
-import stadium from './assets/stadium.svg'
+import { useEffect } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { Toaster } from 'sonner'
+import { useAuth } from './store/auth.js'
+import Status from './pages/Status.jsx'
+import Auth from './pages/Auth.jsx'
+import Account from './pages/Account.jsx'
+import './auth.css'
+
+function SessionGate() {
+  const { token, status, restore, request } = useAuth()
+  useEffect(() => {
+    if (!token) return
+    // This schedules a server check only. The server verifies the signature and time.
+    const payload = token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')
+    const expires = JSON.parse(atob(payload)).exp * 1000
+    const check = () => request('me')
+    const timer = setTimeout(check, Math.max(0, expires - Date.now() + 1000))
+    window.addEventListener('focus', check)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('focus', check)
+    }
+  }, [token, request])
+
+  if (status === 'ready') return <Outlet />
+  return <main className="grid min-h-dvh place-content-center gap-5 text-center" role="status">
+    {status === 'checking' ? 'Checking your session…' : <>
+      <p>Could not check your session.</p>
+      <button className="primary" onClick={restore}>Try again</button>
+      <a href="/status">System status</a>
+    </>}
+  </main>
+}
+
+function ProtectedRoute() {
+  const current = useLocation()
+  const user = useAuth(state => state.user)
+  return user ? <Outlet /> : <Navigate to="/login" replace state={{ from: current }} />
+}
+
+function GuestRoute() {
+  const { state } = useLocation()
+  const user = useAuth(state => state.user)
+  return user ? <Navigate to={state?.from || '/account'} replace /> : <Outlet />
+}
 
 export default function App() {
-  const { result, database, retry } = useHealth()
-  const checking = result === null || database === null
-  const title = !result ? 'Checking server' : result.healthy ? 'Server connected' : 'Health check failed'
-
-  return (
-    <>
-      <header className="border-b border-slate-200 bg-white">
-        <div className="page flex h-[76px] items-center justify-between">
-          <div className="brand flex items-center gap-2">
-            <img src="/mark.svg" alt="" width="42" height="36" />
-            <span>Krikbuzz <span className="text-emerald-700">Live</span></span>
-          </div>
-          <span className="flex items-center gap-2 text-sm font-bold text-slate-600">
-            <Activity size={18} className="text-emerald-700" aria-hidden="true" />
-            System status
-          </span>
-        </div>
-      </header>
-      <main className="page">
-        <article className="panel">
-          <div className="hero relative isolate overflow-hidden text-white">
-            <img src={stadium} alt="" className="art pointer-events-none absolute -z-10" />
-            <div role="status" aria-live="polite" aria-atomic="true">
-              <p className="eyebrow flex items-center gap-3">
-                <span className={checking ? 'dot pending' : result.healthy ? 'dot' : 'dot failed'} />
-                API health check
-              </p>
-              <h1>{title}</h1>
-              <p className="description">{result?.message ?? 'Waiting for the Krikbuzz API to respond.'}</p>
-            </div>
-            <button className="check inline-flex items-center gap-2.5 transition-colors"
-              onClick={retry} disabled={checking}>
-              <RefreshCw size={17} aria-hidden="true" className={checking ? 'motion-safe:animate-spin' : ''} />
-              {checking ? 'Checking…' : result.healthy ? 'Check again' : 'Try again'}
-            </button>
-          </div>
-          <HealthDetails result={result} database={database} />
-        </article>
-      </main>
-    </>
-  )
+  return <BrowserRouter>
+    <Routes>
+      <Route path="/status" element={<Status />} />
+      <Route element={<SessionGate />}>
+        <Route element={<GuestRoute />}>
+          <Route path="/login" element={<Auth key="login" mode="login" />} />
+          <Route path="/signup" element={<Auth key="signup" mode="signup" />} />
+        </Route>
+        <Route element={<ProtectedRoute />}>
+          <Route path="/account" element={<Account />} />
+        </Route>
+        <Route path="*" element={<Navigate replace to="/login" />} />
+      </Route>
+    </Routes>
+    <Toaster position="bottom-center" richColors />
+  </BrowserRouter>
 }

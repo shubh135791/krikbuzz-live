@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import dotenv from 'dotenv'
 import mongoose from 'mongoose'
@@ -38,7 +39,12 @@ export function readConfig(env) {
     throw new Error(`${key} must be a valid MongoDB connection string.`)
   }
 
-  return { port, clientOrigin, database: { uri, dbName: databaseNames[mode] } }
+  // Local sessions expire on a process restart unless a stable secret is configured.
+  const jwtSecret = env.JWT_SECRET ?? (mode === 'production' ? '' : randomBytes(32).toString('hex'))
+  if (Buffer.byteLength(jwtSecret.trim()) < 32) {
+    throw new Error('JWT_SECRET must have at least 32 bytes of private key material.')
+  }
+  return { port, clientOrigin, jwtSecret, secureCookies: mode === 'production', database: { uri, dbName: databaseNames[mode] } }
 }
 
 export const config = readConfig(process.env)
