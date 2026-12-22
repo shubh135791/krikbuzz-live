@@ -1,0 +1,19 @@
+{
+  "name": "@krikbuzz/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "nodemon --exitcrash --watch src --watch ../.env --ext js,env src/server.js",
+    "start": "node src/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "dotenv": "^17.2.0",
+    "express": "^5.1.0",
+    "helmet": "^8.1.0",
+    "mongoose": "^9.0.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.1.0"
+  }
+}

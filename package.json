@@ -1,0 +1,17 @@
+{
+  "name": "krikbuzz-live",
+  "private": true,
+  "type": "module",
+  "workspaces": ["client", "server"],
+  "engines": { "node": ">=22.12.0" },
+  "scripts": {
+    "dev": "concurrently --kill-others --names api,web --prefix-colors yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
+    "build": "npm run build -w client",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1",
+    "supertest": "^7.2.0",
+    "vitest": "^4.0.0"
+  }
+}
