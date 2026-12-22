@@ -2,12 +2,21 @@
   "name": "krikbuzz-live",
   "private": true,
   "type": "module",
-  "workspaces": ["client", "server"],
-  "engines": { "node": ">=22.12.0" },
+  "workspaces": [
+    "client",
+    "server"
+  ],
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "dev": "concurrently --kill-others --names api,web --prefix-colors yellow,cyan \"npm run dev -w server\" \"npm run dev -w client\"",
     "build": "npm run build -w client",
-    "test": "vitest run"
+    "test": "vitest run",
+    "db:up": "docker compose up -d mongo && node server/scripts/init-local-mongo.js",
+    "db:stop": "docker compose stop mongo",
+    "test:db": "node --test tests/database.integration.js",
+    "start": "node server/src/server.js"
   },
   "devDependencies": {
     "concurrently": "^9.2.1",

@@ -1,5 +1,5 @@
-import { Activity, ArrowUpRight, Clock3, Timer } from 'lucide-react'
-import { healthPath } from '../services/health.js'
+import { Activity, ArrowUpRight, Clock3, Database, Timer } from 'lucide-react'
+import { healthPath, readinessPath } from '../services/health.js'
 
 function Metric({ icon: Icon, name, value }) {
   return (
@@ -13,7 +13,7 @@ function Metric({ icon: Icon, name, value }) {
   )
 }
 
-export default function HealthDetails({ result }) {
+export default function HealthDetails({ result, database }) {
   const { elapsed, status, checkedAt, body } = result ?? {}
 
   return (
@@ -36,6 +36,19 @@ export default function HealthDetails({ result }) {
             {body ?? (result ? 'Unavailable' : 'Pending')}
           </code>
         </div>
+      </section>
+      <section aria-label="Database readiness" className="endpoint flex flex-wrap items-center justify-between gap-3">
+        <a className="inline-flex items-center gap-2 text-sm font-bold hover:underline"
+          href={readinessPath} target="_blank" rel="noreferrer">
+          <Database size={18} aria-hidden="true" className="text-slate-500" />
+          MongoDB
+          <ArrowUpRight size={16} aria-hidden="true" className="text-slate-500" />
+          <span className="sr-only">View readiness in a new tab</span>
+        </a>
+        <span role="status" className="database-status" data-state={database}>
+          <span className="sr-only">Database status </span>
+          {database ?? 'Checking…'}
+        </span>
       </section>
     </>
   )

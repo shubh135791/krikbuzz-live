@@ -4,9 +4,9 @@ import HealthDetails from './components/HealthDetails.jsx'
 import stadium from './assets/stadium.svg'
 
 export default function App() {
-  const { result, retry } = useHealth()
-  const checking = result === null
-  const title = checking ? 'Checking server' : result.healthy ? 'Server connected' : 'Health check failed'
+  const { result, database, retry } = useHealth()
+  const checking = result === null || database === null
+  const title = !result ? 'Checking server' : result.healthy ? 'Server connected' : 'Health check failed'
 
   return (
     <>
@@ -40,7 +40,7 @@ export default function App() {
               {checking ? 'Checking…' : result.healthy ? 'Check again' : 'Try again'}
             </button>
           </div>
-          <HealthDetails result={result} />
+          <HealthDetails result={result} database={database} />
         </article>
       </main>
     </>

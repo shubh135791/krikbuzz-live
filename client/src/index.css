@@ -157,3 +157,23 @@ h1 {
   .endpoint { padding: 18px 0 21px; gap: 13px; }
   .endpoint > div { width: 100%; justify-content: space-between; }
 }
+
+.database-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: .875rem;
+  font-weight: 700;
+  color: #475569;
+}
+
+.database-status::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.database-status[data-state="Ready"] { color: #007556; }
+.database-status[data-state="Unavailable"] { color: #b43827; }

@@ -1,6 +1,6 @@
 import axios from 'axios'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { checkHealth } from '../client/src/services/health.js'
+import { checkHealth, checkReadiness } from '../client/src/services/health.js'
 
 afterEach(() => vi.restoreAllMocks())
 
@@ -39,5 +39,23 @@ describe('client health check', () => {
     const controller = new AbortController()
     controller.abort()
     expect(await checkHealth(controller.signal)).toBeNull()
+  })
+})
+
+describe('client database indicator', () => {
+  it.each([
+    [200, { status: 'ready' }, 'Ready'],
+    [503, { status: 'unavailable' }, 'Unavailable'],
+    [200, { status: 'ok' }, 'Unknown'],
+    [502, '<html>bad gateway</html>', 'Unknown'],
+  ])('renders HTTP %i with %j as %s', async (status, data, expected) => {
+    const get = vi.spyOn(axios, 'get').mockResolvedValue({ status, data })
+    expect(await checkReadiness(new AbortController().signal)).toBe(expected)
+    expect(get).toHaveBeenCalledWith('/api/ready', expect.any(Object))
+  })
+
+  it('does not label a browser network failure as a database outage', async () => {
+    vi.spyOn(axios, 'get').mockRejectedValue(new Error('network unavailable'))
+    expect(await checkReadiness(new AbortController().signal)).toBe('Unknown')
   })
 })

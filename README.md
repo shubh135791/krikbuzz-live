@@ -1,53 +1,65 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a cricket match centre in development. The current screen checks a JavaScript Express API from a React client. It shows the HTTP status, the time the request took, and the latest check time. The check runs on page load and on demand.
+A cricket match centre in development with a React client, Express API and MongoDB. The current status page checks the HTTP server and database separately. Checks run on page load and whenever you select **Check again**.
 
-## Local development
+## Run locally
 
-Use Node.js 24 LTS and npm. Run these commands from the project root.
+Use Node.js 24 LTS, npm and Docker Desktop or Docker Engine with Compose v2. Start Docker first. Run these commands from the project root.
 
 ```sh
 npm ci
+npm run db:up
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Use **Check again** to repeat the request or click the endpoint to inspect its JSON. Stop both processes with Ctrl+C.
+The first database launch downloads the MongoDB 8 image. Wait for the message that replica set rs0 is ready. Open [localhost:3000](http://localhost:3000). The development proxy forwards /api to Express on port 5000. A single npm workspace manages both packages with one lockfile.
 
-One npm workspace manages the React + Vite client, the Express server, and a shared lockfile. The Vite dev proxy forwards requests under `/api` to Express on port 5000. The browser uses a relative URL.
+To run the built UI and API from the same local Express process, stop the dev command with Ctrl+C, run `npm run build` followed by `npm start` and open [127.0.0.1:5000](http://127.0.0.1:5000). Rebuild after frontend changes.
 
 | Command | Purpose |
 | --- | --- |
-| `npm run dev` | Run Vite and the API with automatic reload |
-| `npm run dev -w server` | Run the API by itself with Nodemon |
-| `npm start -w server` | Run the API by itself with Node |
-| `npm run dev -w client` | Run Vite by itself |
-| `npm test` | Run Vitest checks for Express and the client request logic |
-| `npm run build` | Build the React bundle in `client/dist` |
+| `npm run db:up` | Start MongoDB and initialize the local single-member replica set if needed |
+| `npm run db:stop` | Stop MongoDB without deleting the data volume |
+| `npm run dev` | Start the API and Vite with automatic reload |
+| `npm run dev -w server` | Run the API with Nodemon |
+| `npm run dev -w client` | Run Vite only |
+| `npm test` | Run the isolated Vitest suites without requiring MongoDB |
+| `npm run test:db` | Run real transaction, reconnect and rollback tests against the test database |
+| `npm run build` | Build the React bundle into client/dist |
+| `npm start` | Run Express locally, serving the API and the built client when present |
 
-### Configuration
+The local Docker setup publishes MongoDB on loopback only. It uses a named volume called mongo-data and no database password. Use it only on a trusted development machine. Keep port 27017 free. The initialization script always targets this local port. If you already have an appropriate external replica set, skip the Docker commands and provide the separate URIs below. A standalone MongoDB server cannot handle the transactions used here.
 
-Defaults work without a database, an account or a local environment file. For optional overrides, copy `.env.example` to `.env` at the root and restart the development command.
+## Environment
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `PORT` | `5000` | Express port used by the API and Vite proxy |
-| `CLIENT_ORIGIN` | `http://localhost:3000` | Allowed browser origin for direct cross-origin API access |
+Defaults work with the local Compose service. To override them, copy `.env.example` to `.env` at the root, update the private copy and restart the application. Keep connection strings and credentials out of the browser, screenshots and version control.
 
-Keep secrets out of the client bundle and version control. The Vite dev server uses port 3000 and listens on the network for development. Run it on a trusted network.
+| Variable | Purpose |
+| --- | --- |
+| `PORT` | API port, default 5000. Keep this distinct from Vite port 3000. |
+| `CLIENT_ORIGIN` | Browser origin allowed by CORS for direct API access, default http://localhost:3000 |
+| `NODE_ENV` | development by default. Also accepts test or production. |
+| `MONGODB_URI` | Development connection string. Required explicitly in production mode. |
+| `MONGODB_TEST_URI` | Optional test-only connection string. Defaults to the local replica set independently of MONGODB_URI. |
 
-### Check the API
+Mongoose selects the database explicitly by environment. Development uses krikbuzz_dev, tests use krikbuzz_test, and production mode uses krikbuzz_production. This selection takes precedence over a database name in the URI. Use a dedicated user with appropriate permissions for each external database. The integration tests use unique disposable documents and remove only those records.
+
+## Status checks
 
 ```sh
 curl -i http://127.0.0.1:5000/api/health
-curl -i http://localhost:3000/api/health
+curl -i http://127.0.0.1:5000/api/ready
 ```
 
-Both paths return HTTP 200 with `{"status":"ok"}` and a `no-store` cache policy. This public endpoint reports that Express can handle a request. It does not test database access, WebSockets or a model provider. No other application endpoints are implemented yet.
+- GET /api/health returns HTTP 200 with `{"status":"ok"}` when the web server responds. No database operation is required.
+- GET /api/ready returns HTTP 200 with `{"status":"ready"}` when the current MongoDB connection reports a writable replica set primary or router and session support. Other cases return HTTP 503 with `{"status":"unavailable"}`. The probe does not write data or verify every user permission.
+- If the browser cannot verify readiness, it displays Unknown. Select **Check again** after restoring access. Both endpoints disable response caching.
 
-If port 5000 is busy, choose a free API port in `.env`. Keep the client and API ports distinct. If only the first curl command works, check that Vite is running and restart it after changing the port.
+If the database is down when Express starts, the API retries the initial connection after five seconds per failed attempt. After the first connection succeeds, the MongoDB driver handles recovery. To diagnose an unavailable local database, check `docker compose ps` and `docker compose logs mongo`, then repeat `npm run db:up`. The app does not write cricket data during these checks. MongoDB creates databases lazily, so krikbuzz_dev may be absent until its first write.
 
 ## AI usage log
 
 | Date | Assistance | Verification |
 | --- | --- | --- |
-| 22 Dec 2026 | Codex assisted with the JavaScript workspace, Express health route, React status page, test cases and setup instructions. | Use the test and build commands above, then inspect the endpoint and retry states in the browser. |
+| 22 Dec 2026 | Codex assisted with the workspace, Express health route, React status UI, tests and setup instructions. | Run the test and build commands, inspect the health endpoint and exercise retry. |
+| 22 Dec 2026 | Codex assisted with Mongoose configuration, replica set setup, readiness, local build serving and transaction tests. | Run both test suites and repeat the stop and recovery checks. |

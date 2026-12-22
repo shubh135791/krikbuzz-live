@@ -34,3 +34,20 @@ export async function checkHealth(signal) {
     body: healthy ? JSON.stringify({ status: response.data.status }) : null,
   }
 }
+
+export const readinessPath = '/api/ready'
+
+export async function checkReadiness(signal) {
+  try {
+    const { status, data } = await axios.get(readinessPath, {
+      signal,
+      timeout: 5000,
+      validateStatus: () => true,
+    })
+    if (status === 200 && data?.status === 'ready') return 'Ready'
+    if (status === 503 && data?.status === 'unavailable') return 'Unavailable'
+  } catch {
+    // A network failure tells us nothing about the state of MongoDB itself.
+  }
+  return 'Unknown'
+}
