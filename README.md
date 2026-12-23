@@ -24,7 +24,7 @@ To run the built UI and API from the same local Express process, stop the dev co
 | `npm run dev -w server` | Run the API with Nodemon |
 | `npm run dev -w client` | Run Vite only |
 | `npm test` | Run the isolated Vitest suites without requiring MongoDB |
-| `npm run test:db` | Run real authentication, authorization, transaction, reconnect and rollback tests against the test database |
+| `npm run test:db` | Run authentication, authorization, match history, concurrency, replay and rollback tests against the test database |
 | `npm run admin:create` | Create one administrator from temporary environment variables |
 | `npm run build` | Build the React bundle into client/dist |
 | `npm start` | Run Express locally, serving the API and the built client when present |
@@ -79,7 +79,7 @@ curl -i http://127.0.0.1:5000/api/ready
 - GET /api/ready returns HTTP 200 with `{"status":"ready"}` when the current MongoDB connection reports a writable replica set primary or router and session support. Other cases return HTTP 503 with `{"status":"unavailable"}`. The probe does not write data or verify every user permission.
 - If the browser cannot verify readiness, it displays Unknown. Select **Check again** after restoring access. Both endpoints disable response caching.
 
-If the database is down when Express starts, the API retries the initial connection after five seconds per failed attempt. After the first connection succeeds, the MongoDB driver handles recovery. To diagnose an unavailable local database, check `docker compose ps` and `docker compose logs mongo`, then repeat `npm run db:up`. The app does not write cricket data during these checks. MongoDB creates databases lazily, so krikbuzz_dev may be absent until its first write.
+If the database is down when Express starts, the API retries the initial connection after five seconds per failed attempt. After the first connection succeeds, the MongoDB driver handles recovery. To diagnose an unavailable local database, check `docker compose ps` and `docker compose logs mongo`, then repeat `npm run db:up`. The probes are read-only. After connecting, the server prepares match indexes and seeds the demo match.
 
 ## Cricket scoring engine
 
@@ -103,6 +103,23 @@ The engine handles bowled, caught, LBW, stumped, hit wicket, and run-out. It tra
 
 Run `npm test -- tests/scoring.test.js` to verify the scoring rules independently of MongoDB.
 
+## Public match history
+
+The server creates `demo` once and preserves its score on subsequent starts. A fresh match has sequence zero and an empty history. This version accepts deliveries through the internal scoring service. Automatic deliveries belong to the upcoming simulator.
+
+| Request | Response |
+| --- | --- |
+| `GET /api/matches` | A `matches` array. Each entry includes `id`, `roundId`, `seq` and the score through exactly that sequence. |
+| `GET /api/matches/demo/balls?since=2` | A `balls` array containing every committed delivery after sequence 2 in ascending order, including extras and prior rounds. |
+
+Both endpoints are public. Omitting `since` starts at zero. Passing the current sequence or a larger value returns an empty array. An invalid or repeated cursor returns 400, an unknown match returns 404, and an unavailable database returns 503. Each history request reads up to the sequence observed at the start of the query.
+
+The score snapshot embeds teams, players and up to two innings. The round stores its original lineups, overs limit and starting sequence. Each delivery records the batters at the crease before the ball, bowler, one-based innings and over, bat runs, extras, legality, dismissal when applicable, round, sequence and server timestamp. The first delivery of the next game opens a new round while continuing the same match sequence.
+
+`recordBall(matchId, expectedSeq, delivery)` uses a MongoDB transaction to update the score and sequence, open a round when needed and insert the delivery. Writers must supply the sequence used to generate the delivery. A stale writer receives `StaleSequenceError` and must read the new state before generating another ball. A unique index on `(matchId, seq)` prevents duplicate positions. `replayRound(matchId, roundId)` checks sequence continuity and reconstructs the round from the original configuration and deliveries.
+
+With MongoDB running, use `node --test tests/matches.integration.js` for a focused check. Tests use temporary match IDs in the test database to verify non-empty histories and transaction failures.
+
 ## AI usage log
 
 | Date | Assistance | Verification |
@@ -111,3 +128,4 @@ Run `npm test -- tests/scoring.test.js` to verify the scoring rules independentl
 | 22 Dec 2026 | Codex assisted with Mongoose configuration, replica set setup, readiness, local build serving and transaction tests. | Run both test suites and repeat the stop and recovery checks. |
 | 22 Dec 2026 | Codex assisted with accounts, role checks, React forms and integration tests. Image generation supplied the original cricket artwork. | Test signup, login, duplicate rejection, expired and revoked sessions, admin checks and mobile layouts. |
 | 22 Dec 2026 | Codex assisted with the cricket scoring engine, fictional playing elevens and delivery fixtures. | Replay the scoring fixture and check extras, player figures, innings endings and match results. |
+| 22 Dec 2026 | Codex assisted with match storage, the public match routes and integration tests. | Verify ordered history, duplicate writes, transaction rollback, round transitions and replay after restarting the API. |

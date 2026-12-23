@@ -1,0 +1,160 @@
+import { randomUUID } from 'node:crypto'
+import mongoose from 'mongoose'
+import { demoMatchOptions } from '../data/demo-match.js'
+import { Match, Round } from '../models/Match.js'
+import { Ball } from '../models/Ball.js'
+import { applyDelivery, createMatch, replayMatch } from './scoring.js'
+
+const transactionOptions = {
+  readConcern: { level: 'snapshot' },
+  writeConcern: { w: 'majority' },
+}
+
+function publicMatch({ _id, seq, roundId, score }) {
+  return { id: _id, seq, roundId, score }
+}
+
+async function insertRound(session, matchId, roundId, firstSeq, score) {
+  const { teams, maxOvers } = score
+  await new Round({ _id: roundId, matchId, firstSeq, teams, maxOvers }).save({ session })
+}
+
+export async function seedMatch(matchId = 'demo', options = demoMatchOptions) {
+  // Competing startups may both observe an empty collection. Only one insert can win.
+  try {
+    return await mongoose.connection.transaction(async session => {
+      const existing = await Match.findById(matchId).session(session).lean()
+      if (existing) return publicMatch(existing)
+
+      const score = createMatch(options)
+      const roundId = randomUUID()
+      await new Match({ _id: matchId, seq: 0, roundId, score }).save({ session })
+      await insertRound(session, matchId, roundId, 1, score)
+      return { id: matchId, seq: 0, roundId, score }
+    }, transactionOptions)
+  } catch (error) {
+    if (error.code !== 11000) throw error
+    const existing = await Match.findById(matchId).lean()
+    if (!existing) throw error
+    return publicMatch(existing)
+  }
+}
+
+async function initialize() {
+  await Match.createCollection()
+  await Round.createIndexes()
+  await Ball.createIndexes()
+  await seedMatch()
+}
+
+// Share startup work between the server and requests arriving during initialization.
+const initialization = new WeakMap()
+export function prepareMatches() {
+  const db = mongoose.connection.db
+  if (!initialization.has(db)) {
+    const pending = initialize().catch(error => {
+      initialization.delete(db)
+      throw error
+    })
+    initialization.set(db, pending)
+  }
+  return initialization.get(db)
+}
+
+export async function listMatches() {
+  const matches = await Match.find().sort({ _id: 1 }).lean()
+  return matches.map(publicMatch)
+}
+
+export async function ballsSince(matchId, since) {
+  const match = await Match.findById(matchId).select('seq').lean()
+  if (!match) return null
+  // Freeze the upper bound so new writes cannot extend this replay mid-read.
+  return Ball.find({ matchId, seq: { $gt: since, $lte: match.seq } })
+    .sort({ seq: 1 }).select('-_id').lean()
+}
+
+function ballRecord(matchId, roundId, seq, before, after, delivery) {
+  // The last ball of innings one belongs to that innings even after the chase opens.
+  const innings = before.innings.length
+  const start = before.innings[innings - 1]
+  const finish = after.innings[innings - 1]
+  const { bowlerId, batRuns = 0, boundary, dismissal, wide = 0, noBall = 0, bye = 0, legBye = 0 } = delivery
+  return {
+    matchId, roundId, seq, innings, over: Math.floor(start.legalBalls / 6) + 1,
+    strikerId: start.strikerId, nonStrikerId: start.nonStrikerId,
+    bowlerId, batRuns, boundary, dismissal, extras: { wide, noBall, bye, legBye },
+    legal: finish.legalBalls > start.legalBalls,
+    runs: finish.runs - start.runs,
+  }
+}
+
+export class StaleSequenceError extends Error {
+  constructor() {
+    super('The match has advanced. Reload the score before generating another delivery.')
+  }
+}
+
+// The caller supplies the seq it used to generate this delivery. A transaction
+// retry must never apply that same delivery to a different striker or round.
+export async function recordBall(matchId, expectedSeq, delivery) {
+  if (!Number.isSafeInteger(expectedSeq) || expectedSeq < 0 || expectedSeq === Number.MAX_SAFE_INTEGER) {
+    throw new RangeError('Invalid match sequence.')
+  }
+  return mongoose.connection.transaction(async session => {
+    const match = await Match.findById(matchId).session(session).lean()
+    if (!match) throw new Error('Match not found.')
+    if (match.seq !== expectedSeq) throw new StaleSequenceError()
+
+    const seq = expectedSeq + 1
+    let { roundId, score: before } = match
+    if (before.result) {
+      roundId = randomUUID()
+      before = createMatch({ teams: before.teams, maxOvers: before.maxOvers })
+    }
+
+    const score = applyDelivery(before, delivery)
+    const result = await Match.updateOne(
+      { _id: matchId, seq: expectedSeq },
+      { $set: { seq, roundId, score } },
+      { session, runValidators: true },
+    )
+    if (result.matchedCount !== 1) throw new StaleSequenceError()
+
+    if (match.roundId !== roundId) await insertRound(session, matchId, roundId, seq, before)
+    const ball = new Ball(ballRecord(matchId, roundId, seq, before, score, delivery))
+    await ball.save({ session })
+    const data = ball.toObject()
+    delete data._id
+    return { ball: data, match: { id: matchId, seq, roundId, score } }
+  }, transactionOptions)
+}
+
+function scoringInput({ bowlerId, batRuns, extras, boundary, dismissal }) {
+  const { wide, noBall, bye, legBye } = extras
+  const input = { bowlerId, batRuns, wide, bye, legBye }
+  if (noBall) input.noBall = noBall
+  if (boundary) input.boundary = boundary
+  if (dismissal) input.dismissal = dismissal
+  return input
+}
+
+export async function replayRound(matchId, roundId) {
+  const round = await Round.findOne({ matchId, _id: roundId }).lean()
+  if (!round) throw new Error('Round not found.')
+  const match = await Match.findById(matchId).select('seq roundId').lean()
+  let lastSeq = match.seq
+  if (match.roundId !== roundId) {
+    const nextRound = await Round.findOne({ matchId, firstSeq: { $gt: round.firstSeq } })
+      .sort({ firstSeq: 1 }).lean()
+    lastSeq = nextRound.firstSeq - 1
+  }
+  const balls = await Ball.find({ matchId, roundId, seq: { $lte: lastSeq } }).sort({ seq: 1 }).lean()
+  if (balls.length !== lastSeq - round.firstSeq + 1 ||
+      balls.some((ball, index) => ball.seq !== round.firstSeq + index)) {
+    throw new Error('Incomplete round history.')
+  }
+  const options = { teams: round.teams, maxOvers: round.maxOvers }
+  const score = replayMatch(options, balls.map(scoringInput))
+  return { id: matchId, roundId, seq: lastSeq, score }
+}

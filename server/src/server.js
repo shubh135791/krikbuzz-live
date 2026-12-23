@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import app from './app.js'
+import { prepareMatches } from './services/matches.js'
 import { config } from './config/env.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
 
@@ -18,6 +19,19 @@ async function startDatabase() {
     // The driver handles reconnects after the first successful connection.
     console.error('MongoDB unavailable. Check the replica set and configuration. Retrying in 5s.')
     retryTimer = setTimeout(startDatabase, 5000)
+    return
+  }
+  await startMatches()
+}
+
+async function startMatches() {
+  if (stopping) return
+  try {
+    await prepareMatches()
+  } catch (error) {
+    if (stopping) return
+    console.error('Match initialization failed. Retrying in 5s.', error.name)
+    retryTimer = setTimeout(startMatches, 5000)
   }
 }
 
