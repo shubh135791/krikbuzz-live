@@ -15,7 +15,7 @@
     "test": "vitest run",
     "db:up": "docker compose up -d mongo && node server/scripts/init-local-mongo.js",
     "db:stop": "docker compose stop mongo",
-    "test:db": "node --test --test-concurrency=1 tests/database.integration.js tests/auth.integration.js tests/matches.integration.js tests/simulator.integration.js",
+    "test:db": "node --test --test-concurrency=1 tests/*.integration.js",
     "start": "node server/src/server.js",
     "admin:create": "node server/scripts/create-admin.js"
   },

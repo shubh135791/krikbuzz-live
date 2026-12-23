@@ -1,5 +1,6 @@
 import mongoose from 'mongoose'
 import app from './app.js'
+import { attachMatchHub } from './realtime/matchHub.js'
 import { prepareMatches } from './services/matches.js'
 import { createSimulator } from './simulator/matchSimulator.js'
 import { config } from './config/env.js'
@@ -43,11 +44,13 @@ const server = app.listen(config.port, '127.0.0.1', () => {
   startDatabase()
 })
 
+const hub = attachMatchHub(server)
+
 function shutdown() {
   if (stopping) return
   stopping = true
   clearTimeout(retryTimer)
-  const stopped = simulator.stop()
+  const stopped = Promise.all([simulator.stop(), hub.close()])
   server.close(async () => {
     await stopped
     await disconnectDatabase()

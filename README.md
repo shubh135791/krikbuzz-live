@@ -12,7 +12,7 @@ npm run db:up
 npm run dev
 ```
 
-The first database launch downloads the MongoDB 8 image. Wait for the message that replica set rs0 is ready. Open [localhost:3000](http://localhost:3000). The development proxy forwards /api to Express on port 5000. A single npm workspace manages both packages with one lockfile.
+The first database launch downloads the MongoDB 8 image. Wait for the message that replica set rs0 is ready. Open [localhost:3000](http://localhost:3000). The development proxy forwards /api and WebSocket upgrades on /ws to Express on port 5000. A single npm workspace manages both packages with one lockfile.
 
 To run the built UI and API from the same local Express process, stop the dev command with Ctrl+C, run `npm run build` followed by `npm start` and open [127.0.0.1:5000](http://127.0.0.1:5000). Rebuild after frontend changes.
 
@@ -134,6 +134,32 @@ Log in as an administrator and select **Simulate next ball** on the account page
 
 Run `npm test -- tests/simulator.test.js` for generation rules and `node --test tests/simulator.integration.js` with MongoDB running for permissions, round rollover and competing timers.
 
+## Live ball feed
+
+Open a standard WebSocket at `/ws?matchId=demo&since=100`. Use the sequence in the current match snapshot for a first visit, or the last consecutively applied sequence on reconnect. Omitting `since` starts at zero. Each JSON message has `type: "ball"` and the same delivery fields as the HTTP history, including `matchId`, `roundId` and the top-level integer `seq`. The match feed is public and read-only.
+
+Each API process shares one MongoDB change stream among its sockets. The database user needs permission to watch inserts on the balls collection. The hub registers a fan in its match room, queues live inserts, captures the latest stored sequence and reads history through that sequence in pages of 128. It drains the queue, skipping overlapping deliveries, before switching the fan to live delivery. A heartbeat checks connections every 30 seconds. A full send buffer or replay queue closes the affected connection so the client can resume at its own pace.
+
+The browser service `subscribeToMatch({ matchId, since, onBall, onStatus })` returns a cleanup function. Apply each ball synchronously in `onBall`. The service ignores duplicates and reconnects with exponential backoff and jitter after a gap or interrupted connection. An unknown match or cursor ahead of the match closes with code 1008. Fetch a valid snapshot before subscribing again.
+
+Run this in the browser console on the local app to watch two deliveries.
+
+```js
+const { matches } = await (await fetch('/api/matches')).json()
+const { seq } = matches.find(match => match.id === 'demo')
+const url = new URL('/ws', location.href)
+url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
+url.search = new URLSearchParams({ matchId: 'demo', since: seq })
+const feed = new WebSocket(url)
+feed.onmessage = ({ data }) => {
+  const ball = JSON.parse(data)
+  console.log(ball.seq, ball.runs)
+  if (ball.seq === seq + 2) feed.close()
+}
+```
+
+Run `node --test tests/realtime.integration.js` with the local replica set for the 50-client timing, replay handoff, room isolation and heartbeat checks.
+
 ## AI usage log
 
 | Date | Assistance | Verification |
@@ -144,3 +170,4 @@ Run `npm test -- tests/simulator.test.js` for generation rules and `node --test 
 | 22 Dec 2026 | Codex assisted with the cricket scoring engine, fictional playing elevens and delivery fixtures. | Replay the scoring fixture and check extras, player figures, innings endings and match results. |
 | 22 Dec 2026 | Codex assisted with match storage, the public match routes and integration tests. | Verify ordered history, duplicate writes, transaction rollback, round transitions and replay after restarting the API. |
 | 22 Dec 2026 | Codex assisted with delivery generation, scheduling, admin controls and tests. | Check a short unattended game, database commit intervals, simultaneous timers, restart recovery and browser permissions. |
+| 23 Dec 2026 | Codex assisted with WebSocket delivery, reconnect handling and regression tests. | Run the browser service tests, the local 50-client test, replay across a server restart and round change, and the development proxy smoke check. |

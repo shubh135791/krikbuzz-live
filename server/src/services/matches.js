@@ -66,12 +66,19 @@ export async function listMatches() {
   return matches.map(publicMatch)
 }
 
-export async function ballsSince(matchId, since) {
+export async function latestSequence(matchId) {
   const match = await Match.findById(matchId).select('seq').lean()
-  if (!match) return null
-  // Freeze the upper bound so new writes cannot extend this replay mid-read.
-  return Ball.find({ matchId, seq: { $gt: since, $lte: match.seq } })
-    .sort({ seq: 1 }).select('-_id').lean()
+  return match?.seq ?? null
+}
+
+export function ballsThrough(matchId, since, through, limit = 0) {
+  return Ball.find({ matchId, seq: { $gt: since, $lte: through } })
+    .sort({ seq: 1 }).limit(limit).select('-_id').lean()
+}
+
+export async function ballsSince(matchId, since) {
+  const through = await latestSequence(matchId)
+  return through === null ? null : ballsThrough(matchId, since, through)
 }
 
 function ballRecord(matchId, roundId, seq, before, after, delivery) {
