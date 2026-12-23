@@ -1,6 +1,7 @@
 import { Activity, ArrowLeft, ArrowRight, Radio, UserRound } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import Brand from '../components/Brand.jsx'
+import PredictionPanel from '../components/PredictionPanel.jsx'
 import { useMatch } from '../hooks/useMatch.js'
 import './match-centre.css'
 
@@ -264,6 +265,7 @@ export default function MatchCentre({ matchId, landing = false }) {
         </div>}
         {!landing && <div className="match-grid">
           <LiveDetails score={match.score} balls={balls} playerName={playerName} />
+          <PredictionPanel match={match} status={status} />
           <BallFeed balls={balls} teams={match.score.teams} innings={match.score.innings} playerName={playerName} />
           <Scorecard score={match.score} playerName={playerName} />
         </div>}

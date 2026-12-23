@@ -53,6 +53,7 @@ const matchSchema = new Schema({
   _id: String,
   seq: { type: Number, required: true, min: 0 },
   lastDeliveryAt: Date,
+  predictionRevision: Number,
   roundId: { type: String, required: true, ref: 'Round' },
   score: { type: scoreSchema, required: true },
 }, collection)

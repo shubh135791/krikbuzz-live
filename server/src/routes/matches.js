@@ -5,7 +5,6 @@ import { simulate } from '../controllers/simulationController.js'
 import { authenticate } from '../middleware/authenticate.js'
 import { authorize } from '../middleware/authorize.js'
 import { databaseReady } from '../config/database.js'
-import { getLeaderboard } from '../services/leaderboard.js'
 import { ballsSince, listMatches, prepareMatches } from '../services/matches.js'
 
 export const matchRouter = Router()
@@ -48,3 +47,6 @@ matchRouter.get('/:id/balls', async (req, res) => {
 })
 
 matchRouter.post('/:id/simulate', authenticate, authorize('admin'), simulate)
+
+matchRouter.get('/:id/predictions', authenticate, authorize('fan'), myPredictions)
+matchRouter.post('/:id/predictions', authenticate, authorize('fan'), validate(pickSchema), predict)

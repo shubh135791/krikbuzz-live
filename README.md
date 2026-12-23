@@ -180,6 +180,14 @@ The report records committed sequence numbers, server timestamps, client receipt
 
 Clock samples use the `X-Server-Time-Ms` response header from `/api/health`. Latency starts at the stored ball timestamp, which the writer assigns before its insert commits. The estimate includes storage and fan-out time. The calibration assumes the API host clock and ball writer clock agree across instances. Run the benchmark from the intended client region and use `--revision <deployed-commit-hash>` with the deployed origin to label that report.
 
+## Over predictions
+
+Fans can submit one pick for the next eligible over from the public match page after logging in. The allowed run buckets are `0-5`, `6-10` and `11+`. The first delivery closes that over, including a wide or no-ball. After the last over of the first innings starts, the next eligible over is the first over of the chase.
+
+Use `POST /api/matches/:id/predictions` with a fan Bearer token and a JSON body such as `{"innings":1,"over":2,"bucket":"6-10"}`. Pass the optional `roundId` from the displayed snapshot to bind a submission to that round. A successful submission returns 201 and the saved prediction. Duplicate picks, stale rounds and ineligible overs return 409. `GET /api/matches/:id/predictions` returns the authenticated fan's saved choices for the current round.
+
+The match sequence check and prediction insert run in one transaction that writes the same match document as the delivery writer. A unique index enforces one prediction per round, fan, innings and over. New picks start with zero points and pending settlement.
+
 ## AI usage log
 
 | Date | Assistance | Verification |

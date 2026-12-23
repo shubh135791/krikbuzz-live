@@ -3,6 +3,7 @@ import mongoose from 'mongoose'
 import { demoMatchOptions } from '../data/demo-match.js'
 import { Match, Round } from '../models/Match.js'
 import { Ball } from '../models/Ball.js'
+import { Prediction } from '../models/Prediction.js'
 import { applyDelivery, createMatch, replayMatch } from './scoring.js'
 
 const transactionOptions = {
@@ -44,6 +45,7 @@ async function initialize() {
   await Match.createCollection()
   await Round.createIndexes()
   await Ball.createIndexes()
+  await Prediction.createIndexes()
   await seedMatch()
 }
 
