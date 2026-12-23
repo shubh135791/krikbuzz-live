@@ -1,4 +1,7 @@
 import { Router } from 'express'
+import { simulate } from '../controllers/simulationController.js'
+import { authenticate } from '../middleware/authenticate.js'
+import { authorize } from '../middleware/authorize.js'
 import { databaseReady } from '../config/database.js'
 import { ballsSince, listMatches, prepareMatches } from '../services/matches.js'
 
@@ -26,3 +29,5 @@ matchRouter.get('/:id/balls', async (req, res) => {
   if (balls === null) return res.status(404).json({ error: 'Match not found.' })
   res.json({ balls })
 })
+
+matchRouter.post('/:id/simulate', authenticate, authorize('admin'), simulate)

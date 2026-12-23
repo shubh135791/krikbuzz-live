@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { LogOut, ShieldCheck } from 'lucide-react'
+import { LogOut } from 'lucide-react'
 import { useAuth } from '../store/auth.js'
+import AdminControls from '../components/AdminControls.jsx'
 import Brand from '../components/Brand.jsx'
 import UserMenu from '../components/UserMenu.jsx'
 
@@ -9,8 +10,11 @@ export default function Account() {
   const [busy, setBusy] = useState(null)
   async function run(action) {
     setBusy(action)
-    await request(action)
-    setBusy(null)
+    try {
+      return await request(action)
+    } finally {
+      setBusy(null)
+    }
   }
 
   return <>
@@ -31,9 +35,7 @@ export default function Account() {
           <dt>Email address</dt><dd>{user.email}</dd>
           <dt>Account role</dt><dd><span className="role">{user.role}</span></dd>
         </dl>
-        {user.role === 'admin' && <button className="primary" onClick={() => run('adminAccess')} disabled={!!busy}>
-          <ShieldCheck size={19} />{busy === 'adminAccess' ? 'Checking…' : 'Verify admin access'}
-        </button>}
+        {user.role === 'admin' && <AdminControls run={run} busy={busy} />}
         <button className="sign-out" disabled={!!busy} onClick={() => run('logout')}>
           <LogOut size={18} />{busy === 'logout' ? 'Logging out…' : 'Log out'}
         </button>

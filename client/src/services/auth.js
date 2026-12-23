@@ -9,6 +9,7 @@ export const authApi = {
   signup: input => api.post('/auth/signup', input),
   me: token => api.get('/auth/me', bearer(token)),
   logout: token => api.post('/auth/logout', null, bearer(token)),
+  simulate: token => api.post('/matches/demo/simulate', {}, bearer(token)),
   adminAccess: token => api.get('/admin/access', bearer(token)),
 }
 

@@ -1,9 +1,11 @@
 import mongoose from 'mongoose'
 import app from './app.js'
 import { prepareMatches } from './services/matches.js'
+import { createSimulator } from './simulator/matchSimulator.js'
 import { config } from './config/env.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
 
+const simulator = createSimulator('demo')
 let retryTimer
 let stopping = false
 
@@ -28,6 +30,7 @@ async function startMatches() {
   if (stopping) return
   try {
     await prepareMatches()
+    if (!stopping) simulator.start()
   } catch (error) {
     if (stopping) return
     console.error('Match initialization failed. Retrying in 5s.', error.name)
@@ -44,7 +47,9 @@ function shutdown() {
   if (stopping) return
   stopping = true
   clearTimeout(retryTimer)
+  const stopped = simulator.stop()
   server.close(async () => {
+    await stopped
     await disconnectDatabase()
   })
 }

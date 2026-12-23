@@ -49,7 +49,7 @@ Mongoose selects the database explicitly by environment. Development uses krikbu
 
 ## Accounts and permissions
 
-Visit /signup and create a fan with a unique email and a password of at least eight characters (at most 72 UTF-8 bytes). Use /login for existing accounts. The app opens /account after authentication and preserves the original protected destination on a sign-in redirect. The public status link works without an account. Match actions and the simulator are outside this build.
+Visit /signup and create a fan with a unique email and a password of at least eight characters (at most 72 UTF-8 bytes). Use /login for existing accounts. The app opens /account after authentication and preserves the original protected destination on a sign-in redirect. The public status link and match history work without an account. Administrators have a demo match control on /account.
 
 To test the admin role, set the three ADMIN variables in your private root .env with a new email and a strong, unique password. Run `npm run admin:create` once, then remove those variables. Log in with the new credentials and select **Verify admin access**. The command refuses to overwrite existing users. No shared test credentials are bundled.
 
@@ -105,7 +105,7 @@ Run `npm test -- tests/scoring.test.js` to verify the scoring rules independentl
 
 ## Public match history
 
-The server creates `demo` once and preserves its score on subsequent starts. A fresh match has sequence zero and an empty history. This version accepts deliveries through the internal scoring service. Automatic deliveries belong to the upcoming simulator.
+The server creates `demo` once and preserves its score on subsequent starts. Sequence zero is the initial state. The first automatic delivery follows database initialization.
 
 | Request | Response |
 | --- | --- |
@@ -120,6 +120,20 @@ The score snapshot embeds teams, players and up to two innings. The round stores
 
 With MongoDB running, use `node --test tests/matches.integration.js` for a focused check. Tests use temporary match IDs in the test database to verify non-empty histories and transaction failures.
 
+## Automatic demo match
+
+Starting the API with `npm run dev` or `npm start` starts the demo after MongoDB is ready. The server plays with zero viewers. It targets 1.5 seconds between delivery starts, counting scoring and storage time inside the three-second budget. To observe the match, request `GET /api/matches` twice a few seconds apart and compare the demo sequence. Use that sequence with the history endpoint to read newer deliveries.
+
+The simulator rotates the last five players in each lineup, preserves the current bowler across extra deliveries and uses the current striker for dismissals. The generator supports dot balls, running runs, boundaries, wickets, wides and no-balls. When a team reaches the target, a boundary retains its full value and running runs stop at the winning run. A completed game stays visible until the first delivery of the next round.
+
+The database stores the delivery timestamp and sequence in the scoring transaction. Automatic timers check eligibility using MongoDB server time. If two instances read the same sequence, only one can commit. The timer waits for the write to finish before scheduling another attempt. Restarting loads the saved score and resumes the schedule. An unavailable database or a stopped process can delay deliveries.
+
+### Admin control
+
+Log in as an administrator and select **Simulate next ball** on the account page. Each successful click generates one immediate delivery and moves the automatic schedule forward. The control uses `POST /api/matches/:id/simulate` with the Bearer header. The server chooses the outcome and requires no request fields. A 200 response contains the saved `ball` and updated `match`. Missing credentials return 401, a fan receives 403, an unknown match returns 404 and a competing delivery can return 409.
+
+Run `npm test -- tests/simulator.test.js` for generation rules and `node --test tests/simulator.integration.js` with MongoDB running for permissions, round rollover and competing timers.
+
 ## AI usage log
 
 | Date | Assistance | Verification |
@@ -129,3 +143,4 @@ With MongoDB running, use `node --test tests/matches.integration.js` for a focus
 | 22 Dec 2026 | Codex assisted with accounts, role checks, React forms and integration tests. Image generation supplied the original cricket artwork. | Test signup, login, duplicate rejection, expired and revoked sessions, admin checks and mobile layouts. |
 | 22 Dec 2026 | Codex assisted with the cricket scoring engine, fictional playing elevens and delivery fixtures. | Replay the scoring fixture and check extras, player figures, innings endings and match results. |
 | 22 Dec 2026 | Codex assisted with match storage, the public match routes and integration tests. | Verify ordered history, duplicate writes, transaction rollback, round transitions and replay after restarting the API. |
+| 22 Dec 2026 | Codex assisted with delivery generation, scheduling, admin controls and tests. | Check a short unattended game, database commit intervals, simultaneous timers, restart recovery and browser permissions. |

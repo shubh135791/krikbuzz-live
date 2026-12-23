@@ -35,6 +35,7 @@ export const useAuth = create((set, get) => ({
       } else if (operation === 'adminAccess' && data.access === 'granted') {
         toast.success('Admin access verified.')
       }
+      return data
     } catch (error) {
       if (get().token !== token) return
       if (error.response?.status === 401) {

@@ -95,28 +95,55 @@ export class StaleSequenceError extends Error {
   }
 }
 
+// Sample server time in the same read that provides the scoring input. The
+// transaction will persist this timestamp only if this delivery wins the race.
+const deliveryProjection = { seq: 1, roundId: 1, score: 1, startedAt: '$$NOW' }
+
 // The caller supplies the seq it used to generate this delivery. A transaction
 // retry must never apply that same delivery to a different striker or round.
 export async function recordBall(matchId, expectedSeq, delivery) {
   if (!Number.isSafeInteger(expectedSeq) || expectedSeq < 0 || expectedSeq === Number.MAX_SAFE_INTEGER) {
     throw new RangeError('Invalid match sequence.')
   }
-  return mongoose.connection.transaction(async session => {
-    const match = await Match.findById(matchId).session(session).lean()
-    if (!match) throw new Error('Match not found.')
-    if (match.seq !== expectedSeq) throw new StaleSequenceError()
+  const match = await Match.findById(matchId, deliveryProjection).lean()
+  if (!match) throw new Error('Match not found.')
+  if (match.seq !== expectedSeq) throw new StaleSequenceError()
+  return commitDelivery(match, delivery)
+}
 
-    const seq = expectedSeq + 1
-    let { roundId, score: before } = match
-    if (before.result) {
-      roundId = randomUUID()
-      before = createMatch({ teams: before.teams, maxOvers: before.maxOvers })
+// Use the database clock for automatic ticks so hosts with skewed clocks agree.
+export async function recordGeneratedBall(matchId, generate, minIntervalMs) {
+  const filter = { _id: matchId }
+  if (minIntervalMs > 0) {
+    filter.$expr = {
+      $lte: [
+        { $ifNull: ['$lastDeliveryAt', new Date(0)] },
+        { $subtract: ['$$NOW', minIntervalMs] },
+      ],
     }
+  }
+  const match = await Match.findOne(filter, deliveryProjection).lean()
+  if (!match) return null
+  return commitDelivery(match, generate(match.score))
+}
 
-    const score = applyDelivery(before, delivery)
+async function commitDelivery(match, delivery) {
+  const { _id: matchId, seq: expectedSeq } = match
+  const seq = expectedSeq + 1
+  if (!Number.isSafeInteger(seq)) throw new RangeError('Invalid match sequence.')
+  let { roundId, score: before } = match
+  if (before.result) {
+    roundId = randomUUID()
+    before = createMatch({ teams: before.teams, maxOvers: before.maxOvers })
+  }
+  const score = applyDelivery(before, delivery)
+
+  // Every retry checks the exact position used for scoring. A competing write
+  // invalidates the snapshot and the generated outcome together.
+  return mongoose.connection.transaction(async session => {
     const result = await Match.updateOne(
       { _id: matchId, seq: expectedSeq },
-      { $set: { seq, roundId, score } },
+      { $set: { seq, roundId, score, lastDeliveryAt: match.startedAt } },
       { session, runValidators: true },
     )
     if (result.matchedCount !== 1) throw new StaleSequenceError()

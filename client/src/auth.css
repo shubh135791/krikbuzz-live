@@ -148,3 +148,19 @@ button:not(:disabled) { cursor: pointer; }
   .switch { margin-top: 20px; font-size: .875rem; }
   .status-link { position: static; font-size: .8rem; }
 }
+
+.admin-controls { border-top: 1px solid #dce4eb; padding-top: 20px; }
+.admin-controls h2 { font-weight: 800; font-size: 1.1rem; letter-spacing: -.025em; }
+.admin-controls p { margin: 5px 0 16px; color: #536778; font-size: .9rem; }
+.delivery-receipt, .verify-admin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  color: #00684d;
+  font-size: .86rem;
+  font-weight: 700;
+}
+.delivery-receipt { padding-top: 13px; }
+.verify-admin { min-height: 44px; margin: 8px auto 0; }
+.verify-admin:enabled:hover { text-decoration: underline; }
