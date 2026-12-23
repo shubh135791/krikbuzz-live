@@ -166,6 +166,20 @@ feed.onmessage = ({ data }) => {
 
 Run `node --test tests/realtime.integration.js` with the local replica set for the 50-client timing, replay handoff, room isolation and heartbeat checks.
 
+## WebSocket performance check
+
+Run this against your own running Krikbuzz server with the demo simulator active.
+
+```sh
+npm run test:realtime -- --url http://127.0.0.1:5000 --report realtime-local.json
+```
+
+The default run first measures ten consecutive committed balls across 50 connected fans. It then opens a fresh set of sockets, disconnects five fans for at least three balls and checks that they replay the missing range and receive later live deliveries in order. The HTTP history defines the expected deliveries for both checks. Use `--mode live` or `--mode reconnect` to run one check.
+
+The report records committed sequence numbers, server timestamps, client receipt times, estimated clock offset, mean, p95 and maximum delivery latency, and maximum simulator gap. It also counts missing, duplicate, out-of-order or mismatched messages. The live check fails if the worst clock-adjusted latency plus its uncertainty exceeds 1,000 ms or if two measured deliveries are more than 3,000 ms apart. The runner exits nonzero on a failed check.
+
+Clock samples use the `X-Server-Time-Ms` response header from `/api/health`. Latency starts at the stored ball timestamp, which the writer assigns before its insert commits. The estimate includes storage and fan-out time. The calibration assumes the API host clock and ball writer clock agree across instances. Run the benchmark from the intended client region and use `--revision <deployed-commit-hash>` with the deployed origin to label that report.
+
 ## AI usage log
 
 | Date | Assistance | Verification |
