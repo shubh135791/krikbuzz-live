@@ -76,9 +76,13 @@ export function ballsThrough(matchId, since, through, limit = 0) {
     .sort({ seq: 1 }).limit(limit).select('-_id').lean()
 }
 
-export async function ballsSince(matchId, since) {
-  const through = await latestSequence(matchId)
-  return through === null ? null : ballsThrough(matchId, since, through)
+export async function ballsSince(matchId, since, { through, roundId } = {}) {
+  const latest = await latestSequence(matchId)
+  if (latest === null) return null
+  const upperBound = Math.min(through ?? latest, latest)
+  if (!roundId) return ballsThrough(matchId, since, upperBound)
+  return Ball.find({ matchId, roundId, seq: { $gt: since, $lte: upperBound } })
+    .sort({ seq: 1 }).select('-_id').lean()
 }
 
 function ballRecord(matchId, roundId, seq, before, after, delivery) {

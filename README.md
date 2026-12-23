@@ -134,6 +134,12 @@ Log in as an administrator and select **Simulate next ball** on the account page
 
 Run `npm test -- tests/simulator.test.js` for generation rules and `node --test tests/simulator.integration.js` with MongoDB running for permissions, round rollover and competing timers.
 
+## Mobile match centre
+
+Open `/` for the public demo card or `/match/demo` for the live scoreboard, recent balls, over timeline and player scorecards. The browser loads the saved score and fetches the current round history through that snapshot's sequence. It applies newer deliveries through the same scoring engine as the server. The timeline starts a new list when the simulator starts another round.
+
+The last score remains visible while reconnecting. The connection requests an optional `sync=1` message and marks the score caught up once `{"type":"caught-up","seq":…}` confirms the replay position. The ball history API accepts optional `through` and `roundId` filters to load history belonging to a particular snapshot.
+
 ## Live ball feed
 
 Open a standard WebSocket at `/ws?matchId=demo&since=100`. Use the sequence in the current match snapshot for a first visit, or the last consecutively applied sequence on reconnect. Omitting `since` starts at zero. Each JSON message has `type: "ball"` and the same delivery fields as the HTTP history, including `matchId`, `roundId` and the top-level integer `seq`. The match feed is public and read-only.

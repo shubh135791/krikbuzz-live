@@ -1,6 +1,6 @@
 // Start with the sequence belonging to the caller's score snapshot. onBall
 // applies one delivery synchronously. Call the returned cleanup on unmount.
-export function subscribeToMatch({ matchId, since = 0, onBall, onStatus = () => {} }) {
+export function subscribeToMatch({ matchId, since = 0, onBall, waitForReplay = false, onStatus = () => {} }) {
   if (!matchId || !Number.isSafeInteger(since) || since < 0) {
     throw new RangeError('Invalid match subscription')
   }
@@ -15,16 +15,22 @@ export function subscribeToMatch({ matchId, since = 0, onBall, onStatus = () => 
     url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
     url.searchParams.set('matchId', matchId)
     url.searchParams.set('since', lastApplied)
+    if (waitForReplay) url.searchParams.set('sync', '1')
     const current = new WebSocket(url)
     socket = current
     onStatus('connecting')
     current.onopen = () => {
-      if (!stopped) onStatus('connected')
+      if (!stopped && current === socket) onStatus(waitForReplay ? 'syncing' : 'connected')
     }
     current.onmessage = ({ data }) => {
       if (stopped || current !== socket || current.readyState !== WebSocket.OPEN) return
       try {
         const ball = JSON.parse(data)
+        if (waitForReplay && ball.type === 'caught-up') {
+          if (ball.seq !== lastApplied) throw new Error('Replay ended at an unexpected sequence')
+          attempts = 0
+          onStatus('caught-up')
+        }
         if (ball.type !== 'ball') return
         if (ball.matchId !== matchId || !Number.isSafeInteger(ball.seq) || ball.seq < 1) {
           throw new Error('Invalid delivery')

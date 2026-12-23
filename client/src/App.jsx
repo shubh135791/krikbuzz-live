@@ -1,11 +1,13 @@
-import { useEffect } from 'react'
-import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom'
+import { lazy, Suspense, useEffect } from 'react'
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Toaster } from 'sonner'
 import { useAuth } from './store/auth.js'
 import Status from './pages/Status.jsx'
-import Auth from './pages/Auth.jsx'
-import Account from './pages/Account.jsx'
+import MatchCentre from './pages/MatchCentre.jsx'
 import './auth.css'
+
+const Auth = lazy(() => import('./pages/Auth.jsx'))
+const Account = lazy(() => import('./pages/Account.jsx'))
 
 function SessionGate() {
   const { token, status, restore, request } = useAuth()
@@ -45,21 +47,30 @@ function GuestRoute() {
   return user ? <Navigate to={state?.from || '/account'} replace /> : <Outlet />
 }
 
+function MatchRoute() {
+  const { matchId } = useParams()
+  return <MatchCentre key={matchId} matchId={matchId} />
+}
+
 export default function App() {
   return <BrowserRouter>
-    <Routes>
-      <Route path="/status" element={<Status />} />
-      <Route element={<SessionGate />}>
-        <Route element={<GuestRoute />}>
-          <Route path="/login" element={<Auth key="login" mode="login" />} />
-          <Route path="/signup" element={<Auth key="signup" mode="signup" />} />
+    <Suspense fallback={<main className="page py-8" role="status">Loading page…</main>}>
+      <Routes>
+        <Route index element={<MatchCentre matchId="demo" landing />} />
+        <Route path="/match/:matchId" element={<MatchRoute />} />
+        <Route path="/status" element={<Status />} />
+        <Route element={<SessionGate />}>
+          <Route element={<GuestRoute />}>
+            <Route path="/login" element={<Auth key="login" mode="login" />} />
+            <Route path="/signup" element={<Auth key="signup" mode="signup" />} />
+          </Route>
+          <Route element={<ProtectedRoute />}>
+            <Route path="/account" element={<Account />} />
+          </Route>
+          <Route path="*" element={<Navigate replace to="/login" />} />
         </Route>
-        <Route element={<ProtectedRoute />}>
-          <Route path="/account" element={<Account />} />
-        </Route>
-        <Route path="*" element={<Navigate replace to="/login" />} />
-      </Route>
-    </Routes>
+      </Routes>
+    </Suspense>
     <Toaster position="bottom-center" richColors />
   </BrowserRouter>
 }
