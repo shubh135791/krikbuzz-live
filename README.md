@@ -81,6 +81,28 @@ curl -i http://127.0.0.1:5000/api/ready
 
 If the database is down when Express starts, the API retries the initial connection after five seconds per failed attempt. After the first connection succeeds, the MongoDB driver handles recovery. To diagnose an unavailable local database, check `docker compose ps` and `docker compose logs mongo`, then repeat `npm run db:up`. The app does not write cricket data during these checks. MongoDB creates databases lazily, so krikbuzz_dev may be absent until its first write.
 
+## Cricket scoring engine
+
+The demo configuration has two fictional playing elevens and a limit of 20 overs per side. The first team listed bats first. The engine supports shorter innings for tests and local simulations.
+
+```js
+import { demoMatchOptions } from './server/src/data/demo-match.js'
+import { applyDelivery, createMatch } from './server/src/services/scoring.js'
+
+let match = createMatch(demoMatchOptions)
+match = applyDelivery(match, { bowlerId: 'tides-11', batRuns: 4, boundary: 4 })
+match = applyDelivery(match, { bowlerId: 'tides-11', wide: 1 })
+// The first innings has 5 runs, 0 wickets and 0.1 overs.
+```
+
+`applyDelivery` accepts a score snapshot and one delivery and returns a new snapshot. `replayMatch` can rebuild the score from a configuration and ordered deliveries. The engine has no database or network dependency. Innings and player figures are JSON data. Rates are numbers rounded to two decimals, with `null` for an undefined rate. Overs are strings so `10.3` represents ten overs and three legal balls.
+
+Every delivery requires `bowlerId`. Optional fields include `batRuns`, `wide`, `noBall` (set to `1`), `bye`, `legBye`, `boundary` (set to `4` or `6` when the ball reaches the boundary off the bat), and `dismissal`. `wide` includes its one-run penalty. Byes and leg-byes can accompany a no-ball. For dismissals, supply the `kind` and `batterId`. A run-out can also supply `end` as `striker` or `non_striker` to identify the vacant end after the scorer adjudicates an attempted run.
+
+The engine handles bowled, caught, LBW, stumped, hit wicket, and run-out. It tracks free hits and counts a no-ball as a ball faced when the batter scores off it. The demo rules cover normal deliveries and exclude overthrow adjustments, retirements, per-bowler quotas, interrupted innings and tie-breakers. The second innings starts with a target one run higher than the first innings total. Results include wins by runs, wins by wickets, and ties.
+
+Run `npm test -- tests/scoring.test.js` to verify the scoring rules independently of MongoDB.
+
 ## AI usage log
 
 | Date | Assistance | Verification |
@@ -88,3 +110,4 @@ If the database is down when Express starts, the API retries the initial connect
 | 22 Dec 2026 | Codex assisted with the workspace, Express health route, React status UI, tests and setup instructions. | Run the test and build commands, inspect the health endpoint and exercise retry. |
 | 22 Dec 2026 | Codex assisted with Mongoose configuration, replica set setup, readiness, local build serving and transaction tests. | Run both test suites and repeat the stop and recovery checks. |
 | 22 Dec 2026 | Codex assisted with accounts, role checks, React forms and integration tests. Image generation supplied the original cricket artwork. | Test signup, login, duplicate rejection, expired and revoked sessions, admin checks and mobile layouts. |
+| 22 Dec 2026 | Codex assisted with the cricket scoring engine, fictional playing elevens and delivery fixtures. | Replay the scoring fixture and check extras, player figures, innings endings and match results. |
