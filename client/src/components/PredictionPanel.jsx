@@ -4,7 +4,7 @@ import { buckets, nextPredictionOver } from '../../../shared/predictions.js'
 import { useAuth } from '../store/auth.js'
 import { authApi, errorMessage } from '../services/auth.js'
 
-function FanPicks({ match, live, token }) {
+function FanPicks({ match, live, token, updateSeq }) {
   const [picks, setPicks] = useState([])
   const [loaded, setLoaded] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -33,10 +33,11 @@ function FanPicks({ match, live, token }) {
       if (error.response?.status === 401) void useAuth.getState().request('me')
     })
     return () => { active = false }
-  }, [id, roundId, token, refresh, live])
+  }, [id, roundId, token, refresh, live, updateSeq])
 
   const saved = picks.find(pick => pick.innings === next?.innings && pick.over === next?.over)
   const previous = picks.filter(pick => pick !== saved).at(-1)
+  const scored = picks.findLast(pick => pick.status === 'settled')
   const showFailure = loaded && !saved && next && failedPick?.innings === next.innings && failedPick.over === next.over
 
   async function submit(bucket) {
@@ -69,6 +70,8 @@ function FanPicks({ match, live, token }) {
       {saving && <p>Saving prediction…</p>}
       {saved && <p>Your pick is saved · <strong>{saved.bucket} runs</strong></p>}
       {previous?.status === 'pending' && <p>Locked · Innings {previous.innings}, over {previous.over} · <strong>{previous.bucket} runs</strong></p>}
+      {previous?.status === 'void' && <p>Innings {previous.innings}, over {previous.over} was not played.</p>}
+      {scored && <p>Innings {scored.innings}, over {scored.over} · {scored.actualRuns} runs · <strong>+{scored.points} points</strong></p>}
       {!live && next && <p>Waiting for the live score before accepting picks.</p>}
       {message && <p>{message}</p>}
       {showFailure && <p>{failedPick.message}</p>}
@@ -81,7 +84,7 @@ function FanPicks({ match, live, token }) {
   </>
 }
 
-export default function PredictionPanel({ match, status }) {
+export default function PredictionPanel({ match, status, updateSeq }) {
   const location = useLocation()
   const { user, token, status: sessionStatus, restore } = useAuth()
   const live = status === 'live' || status === 'caught-up'
@@ -90,7 +93,7 @@ export default function PredictionPanel({ match, status }) {
   else if (sessionStatus === 'unavailable') content = <button className="match-action" onClick={restore}>Retry session</button>
   else if (!user) content = <Link to="/login" state={{ from: location }} className="match-action">Log in to predict</Link>
   else if (user.role !== 'fan') content = <p>Predictions are open to fan accounts.</p>
-  else content = <FanPicks key={match.roundId + user.id} match={match} live={live} token={token} />
+  else content = <FanPicks key={match.roundId + user.id} match={match} live={live} token={token} updateSeq={updateSeq} />
   return <section className="match-card match-predictions" aria-labelledby="prediction-heading">
     <h2 id="prediction-heading">Next-over prediction</h2>
     {content}

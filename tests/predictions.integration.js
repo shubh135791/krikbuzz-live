@@ -13,6 +13,7 @@ import { Prediction } from '../server/src/models/Prediction.js'
 import { User } from '../server/src/models/User.js'
 import { Session } from '../server/src/models/Session.js'
 import { registerFan } from '../server/src/services/auth.js'
+import { recoverPendingPredictions, settlePredictions } from '../server/src/services/leaderboard.js'
 import { prepareMatches, recordBall, seedMatch } from '../server/src/services/matches.js'
 import { simulateNextBall } from '../server/src/simulator/matchSimulator.js'
 
@@ -111,4 +112,85 @@ test('eligible overs advance through innings and the next round without reusing 
   await pick(id, fan, { ...overTwo, roundId: fresh.match.roundId }).expect(201)
   assert.equal((await mine(id, fan)).body.predictions.length, 1)
   assert.equal(await Prediction.countDocuments({ matchId: id, userId: fan.user.id, innings: 1, over: 2 }), 2)
+})
+
+function ranks(id, fan) {
+  const query = request(app).get('/api/matches/' + id + '/leaderboard')
+  return fan ? query.set('Authorization', 'Bearer ' + fan.token) : query
+}
+
+async function bowl(id, draws) {
+  let last
+  for (const draw of draws) last = await simulateNextBall(id, { random: () => draw })
+  return last
+}
+
+test('overs total extras, settle bucket boundaries once, and rank ties consistently', async () => {
+  const id = ids[3]
+  const [a, b] = fans
+  const { roundId } = await Match.findById(id)
+  assert.deepEqual((await ranks(id, a).expect(200)).body, { roundId, leaders: [], viewer: null })
+  for (const fan of fans) await pick(id, fan, first).expect(201)
+  await bowl(id, [0.98, 0.8, 0, 0, 0, 0])
+  assert.equal((await ranks(id).expect(200)).body.leaders.length, 0)
+  const fifthRun = await bowl(id, [0])
+  assert.deepEqual(fifthRun.ball.overResult, { runs: 5, bucket: '0-5' })
+  const tied = (await ranks(id, a).expect(200)).body
+  assert.deepEqual(tied.leaders.map(row => row.userId), fans.map(fan => fan.user.id).sort())
+  assert.deepEqual(tied.leaders.map(({ rank, points }) => ({ rank, points })), [
+    { rank: 1, points: 10 }, { rank: 1, points: 10 },
+  ])
+  assert.equal(tied.viewer.userId, a.user.id)
+  assert.equal(JSON.stringify(tied).includes('@example.com'), false)
+  const repeated = await settlePredictions({ roundId, innings: 1, over: 1, seq: fifthRun.ball.seq, runs: 11 })
+  assert.equal(repeated.modifiedCount, 0)
+  assert.deepEqual((await ranks(id, a).expect(200)).body, tied)
+
+  await pick(id, a, { ...first, over: 2 }).expect(201)
+  await pick(id, b, { ...first, over: 2, bucket: '11+' }).expect(201)
+  assert.deepEqual((await bowl(id, [0.9, 0, 0, 0, 0, 0])).ball.overResult, { runs: 6, bucket: '6-10' })
+  const adjacent = (await ranks(id).expect(200)).body
+  assert.deepEqual(adjacent.leaders.map(row => row.points), [13, 13])
+
+  await pick(id, a, { ...first, innings: 2, bucket: '6-10' }).expect(201)
+  await pick(id, b, { ...first, innings: 2, bucket: '11+' }).expect(201)
+  assert.deepEqual((await bowl(id, [0.9, 0.8, 0, 0, 0, 0])).ball.overResult, { runs: 10, bucket: '6-10' })
+  const board = (await ranks(id, b).expect(200)).body
+  assert.deepEqual(board.leaders.map(row => [row.rank, row.points]), [[1, 23], [2, 16]])
+  assert.equal(board.viewer.rank, 2)
+  assert.equal((await mine(id, a).expect(200)).body.predictions.at(-1).actualRuns, 10)
+})
+
+test('a short chase settles played balls, voids the unplayed over, and resets ranks next round', async () => {
+  const id = ids[4]
+  const [a, b] = fans
+  const { roundId } = await Match.findById(id)
+  for (const fan of fans) await pick(id, fan, { ...first, bucket: fan === a ? '11+' : '0-5' }).expect(201)
+  const elevenRuns = await bowl(id, [0.98, 0.9, 0.8, 0, 0, 0, 0])
+  assert.deepEqual(elevenRuns.ball.overResult, { runs: 11, bucket: '11+' })
+  assert.deepEqual((await ranks(id).expect(200)).body.leaders.map(row => row.points), [10, 0])
+  await bowl(id, [0, 0, 0, 0, 0, 0])
+  await pick(id, a, { ...first, innings: 2, bucket: '11+' }).expect(201)
+  await bowl(id, [0.9])
+  await pick(id, a, { ...first, innings: 2, over: 2 }).expect(201)
+  const winning = await bowl(id, [0.9])
+  assert.equal(winning.ball.legal, true)
+  assert.equal(winning.match.score.innings[1].legalBalls, 2)
+  assert.deepEqual(winning.ball.overResult, { runs: 12, bucket: '11+' })
+  const { predictions } = (await mine(id, a).expect(200)).body
+  assert.deepEqual(predictions.map(row => row.status), ['settled', 'settled', 'void'])
+  assert.deepEqual(predictions.map(row => row.points), [10, 10, 0])
+
+  const fresh = await bowl(id, [0])
+  assert.notEqual(fresh.match.roundId, roundId)
+  assert.deepEqual((await ranks(id, a).expect(200)).body, { roundId: fresh.match.roundId, leaders: [], viewer: null })
+
+  // Recreate an unsettled row from a completed round written before this feature.
+  const archived = { roundId, userId: a.user.id, innings: 2, over: 1 }
+  await Prediction.updateOne(archived, { $set: { points: 0, status: 'pending' }, $unset: { settledAtSeq: '' } })
+  await recoverPendingPredictions()
+  const restored = await Prediction.findOne(archived).lean()
+  assert.equal(restored.status, 'settled')
+  assert.equal(restored.points, 10)
+  assert.equal(restored.settledAtSeq, winning.ball.seq)
 })
