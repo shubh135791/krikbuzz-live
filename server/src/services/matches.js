@@ -2,9 +2,13 @@ import { randomUUID } from 'node:crypto'
 import mongoose from 'mongoose'
 import { demoMatchOptions } from '../data/demo-match.js'
 import { Match, Round } from '../models/Match.js'
-import { Ball } from '../models/Ball.js'
 import { Prediction } from '../models/Prediction.js'
-import { applyDelivery, createMatch, replayMatch } from './scoring.js'
+import { Ball, publicBall } from '../models/Ball.js'
+import { ChatMessage } from '../models/ChatMessage.js'
+import { ChatRateLimit } from '../models/ChatRateLimit.js'
+import { config } from '../config/env.js'
+import { recoverPendingPredictions, settleDeliveryOver } from './leaderboard.js'
+import { applyDelivery, createMatch, replayMatch, scoringInput } from '../../../shared/scoring.js'
 
 const transactionOptions = {
   readConcern: { level: 'snapshot' },
@@ -46,7 +50,10 @@ async function initialize() {
   await Round.createIndexes()
   await Ball.createIndexes()
   await Prediction.createIndexes()
+  await ChatMessage.createIndexes()
+  await ChatRateLimit.createIndexes()
   await seedMatch()
+  await recoverPendingPredictions()
 }
 
 // Share startup work between the server and requests arriving during initialization.
@@ -162,21 +169,16 @@ async function commitDelivery(match, delivery) {
     if (result.matchedCount !== 1) throw new StaleSequenceError()
 
     if (match.roundId !== roundId) await insertRound(session, matchId, roundId, seq, before)
-    const ball = new Ball(ballRecord(matchId, roundId, seq, before, score, delivery))
+    const data = ballRecord(matchId, roundId, seq, before, score, delivery)
+    const innings = score.innings[data.innings - 1]
+    const inningsEnded = Boolean(innings.endReason)
+    const overEnded = inningsEnded || (data.legal && innings.legalBalls % 6 === 0)
+    if (overEnded) data.overResult = await settleDeliveryOver(data, inningsEnded, session)
+    // The committed ball doubles as its durable commentary job.
+    const ball = new Ball({ ...data, commentaryDueAt: match.startedAt })
     await ball.save({ session })
-    const data = ball.toObject()
-    delete data._id
-    return { ball: data, match: { id: matchId, seq, roundId, score } }
+    return { ball: publicBall(ball.toObject()), match: { id: matchId, seq, roundId, score } }
   }, transactionOptions)
-}
-
-function scoringInput({ bowlerId, batRuns, extras, boundary, dismissal }) {
-  const { wide, noBall, bye, legBye } = extras
-  const input = { bowlerId, batRuns, wide, bye, legBye }
-  if (noBall) input.noBall = noBall
-  if (boundary) input.boundary = boundary
-  if (dismissal) input.dismissal = dismissal
-  return input
 }
 
 export async function replayRound(matchId, roundId) {

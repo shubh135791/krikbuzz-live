@@ -1,7 +1,11 @@
+import { useCallback, useRef, useState } from 'react'
+import ChatPanel from '../components/ChatPanel.jsx'
+import AskPanel from '../components/AskPanel.jsx'
 import { Activity, ArrowLeft, ArrowRight, Radio, UserRound } from 'lucide-react'
-import { Link } from 'react-router-dom'
-import Brand from '../components/Brand.jsx'
+import { Link, useSearchParams } from 'react-router-dom'
+import Leaderboard from '../components/Leaderboard.jsx'
 import PredictionPanel from '../components/PredictionPanel.jsx'
+import Brand from '../components/Brand.jsx'
 import { useMatch } from '../hooks/useMatch.js'
 import './match-centre.css'
 
@@ -27,7 +31,7 @@ function MatchHeader({ landing }) {
       <Brand />
       <nav aria-label="Main navigation">
         {!landing && <Link to="/" className="match-home"><ArrowLeft size={15} aria-hidden="true" /> Matches</Link>}
-        <Link to="/status" className="match-system"><Activity size={17} aria-hidden="true" /> <span>System status</span></Link>
+        <Link to="/status" className="match-system" aria-label="System status"><Activity size={17} aria-hidden="true" /> <span>System status</span></Link>
         <Link to="/account" className="match-account"><UserRound size={16} aria-hidden="true" /> Account</Link>
       </nav>
     </div>
@@ -35,7 +39,7 @@ function MatchHeader({ landing }) {
 }
 
 function FeedStatus({ status }) {
-  return <span className="match-feed-status" data-phase={status} role="status">
+  return <span className="match-feed-status" data-phase={status}>
     <Radio size={15} aria-hidden="true" /> {statuses[status]}
   </span>
 }
@@ -94,7 +98,7 @@ function ScoreStrip({ match, status, latestLive }) {
   const innings = score.innings.at(-1)
   const stale = status === 'reconnecting' || status === 'stale'
   const effect = latestLive?.dismissal ? 'wicket' : latestLive?.boundary ? 'boundary' : undefined
-  return <div className="match-strip" aria-label="Current score" data-seq={match.seq}>
+  return <section className="match-strip" aria-label="Current score" data-seq={match.seq}>
     {effect && <span key={latestLive.seq} data-effect={effect} className="match-score-effect" aria-hidden="true" />}
     <div className="match-strip-score">
       <strong>{innings.runs}/{innings.wickets}</strong><span>{innings.overs} / {score.maxOvers} ov</span>
@@ -105,7 +109,7 @@ function ScoreStrip({ match, status, latestLive }) {
         {' · CRR '}{rate(innings.runRate)}
       </span>
     </div>
-  </div>
+  </section>
 }
 
 function outcome(ball) {
@@ -185,7 +189,7 @@ function BallFeed({ balls, playerName, teams, innings }) {
             <div className="match-delivery-number">{number}<BallChip ball={ball} /></div>
             <div>
               <p><strong>{playerName(ball.bowlerId)}</strong> to <strong>{playerName(ball.strikerId)}</strong></p>
-              <p className="match-commentary">{outcome(ball)}</p>
+              <p className="match-commentary">{ball.commentary ?? outcome(ball)}</p>
             </div>
           </li>)}
         </ol>
@@ -244,14 +248,35 @@ const stateText = {
 }
 
 export default function MatchCentre({ matchId, landing = false }) {
-  const { match, balls, status, latestLive, retry } = useMatch(matchId, !landing)
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view')
+  const tab = !landing && (view === 'chat' || view === 'ask') ? view : 'score'
+  const [openedChat, setOpenedChat] = useState(tab === 'chat')
+  const [openedAsk, setOpenedAsk] = useState(tab === 'ask')
+  function selectView(next) {
+    if (next === 'chat') setOpenedChat(true)
+    if (next === 'ask') setOpenedAsk(true)
+    setParams(previous => {
+      const query = new URLSearchParams(previous)
+      if (next === 'score') query.delete('view')
+      else query.set('view', next)
+      return query
+    }, { replace: true })
+  }
+  const chatListener = useRef(null)
+  const onChat = useCallback(message => chatListener.current?.(message), [])
+  const { match, balls, status, latestLive, leaderboardSeq, retry } = useMatch(
+    matchId, !landing, landing ? undefined : onChat,
+  )
+  const live = status === 'live' || status === 'caught-up'
   const players = match ? new Map(match.score.teams.flatMap(team => team.players.map(player => [player.id, player.name]))) : null
   const playerName = id => players.get(id) ?? '—'
 
   return <div className="match-site">
     <title>{(landing ? 'Matches' : 'Match Centre') + ' | Krikbuzz Live'}</title>
+    <a className="match-skip" href="#match-content">Skip to match content</a>
     <MatchHeader landing={landing} />
-    <main className="match-shell match-main">
+    <main id="match-content" className="match-shell match-main" tabIndex={-1}>
       {!match ? <section className="match-card match-state">
         <h1>{landing ? 'Matches' : 'Match centre'}</h1>
         <p role="status">{stateText[status]}</p>
@@ -263,9 +288,22 @@ export default function MatchCentre({ matchId, landing = false }) {
         {status === 'stale' && <div className="match-error">
           Live updates are unavailable. <button className="match-action" onClick={retry}>Reload score</button>
         </div>}
-        {!landing && <div className="match-grid">
+        {!landing && <nav className="match-views" aria-label="Match views">
+          <button aria-pressed={tab === 'score'} onClick={() => selectView('score')}>Scorecard</button>
+          <button aria-pressed={tab === 'chat'} onClick={() => selectView('chat')}>Fan chat</button>
+          <button aria-pressed={tab === 'ask'} onClick={() => selectView('ask')}>Ask the match</button>
+        </nav>}
+        {(openedChat || tab === 'chat') && <div hidden={tab !== 'chat'}>
+          <ChatPanel matchId={matchId} live={live}
+            visible={tab === 'chat'} listener={chatListener} />
+        </div>}
+        {(openedAsk || tab === 'ask') && <div hidden={tab !== 'ask'}>
+          <AskPanel key={matchId} matchId={matchId} roundId={match.roundId} visible={tab === 'ask'} />
+        </div>}
+        {!landing && <div className="match-grid" hidden={tab !== 'score'}>
           <LiveDetails score={match.score} balls={balls} playerName={playerName} />
-          <PredictionPanel match={match} status={status} />
+          <PredictionPanel match={match} status={status} updateSeq={leaderboardSeq} />
+          <Leaderboard match={match} status={status} updateSeq={leaderboardSeq} />
           <BallFeed balls={balls} teams={match.score.teams} innings={match.score.innings} playerName={playerName} />
           <Scorecard score={match.score} playerName={playerName} />
         </div>}

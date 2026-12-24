@@ -4,9 +4,12 @@ import { attachMatchHub } from './realtime/matchHub.js'
 import { prepareMatches } from './services/matches.js'
 import { createSimulator } from './simulator/matchSimulator.js'
 import { config } from './config/env.js'
+import { createCommentaryProvider } from './services/commentaryProvider.js'
+import { startCommentaryWorker } from './services/commentaryWorker.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
 
 const simulator = createSimulator('demo')
+let commentaryWorker
 let retryTimer
 let stopping = false
 
@@ -31,7 +34,10 @@ async function startMatches() {
   if (stopping) return
   try {
     await prepareMatches()
-    if (!stopping) simulator.start()
+    if (!stopping) {
+      simulator.start()
+      commentaryWorker = startCommentaryWorker(config.openAiApiKey ? createCommentaryProvider({ apiKey: config.openAiApiKey }) : null)
+    }
   } catch (error) {
     if (stopping) return
     console.error('Match initialization failed. Retrying in 5s.', error.name)
@@ -50,7 +56,7 @@ function shutdown() {
   if (stopping) return
   stopping = true
   clearTimeout(retryTimer)
-  const stopped = Promise.all([simulator.stop(), hub.close()])
+  const stopped = Promise.all([simulator.stop(), hub.close(), commentaryWorker?.stop()])
   server.close(async () => {
     await stopped
     await disconnectDatabase()

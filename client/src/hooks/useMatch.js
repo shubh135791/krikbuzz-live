@@ -8,7 +8,7 @@ async function getJson(path, signal) {
   return response.json()
 }
 
-export function useMatch(matchId, withHistory) {
+export function useMatch(matchId, withHistory, onChat) {
   const [view, setView] = useState({ status: 'loading' })
   const [attempt, setAttempt] = useState(0)
 
@@ -19,6 +19,12 @@ export function useMatch(matchId, withHistory) {
     let current
     let connectedBefore = false
     let synced = false
+    function mergeCommentary(roundId, seq, commentary) {
+      if (!current || current.match.roundId !== roundId) return
+      const balls = current.balls.map(ball => ball.seq === seq ? { ...ball, commentary } : ball)
+      current = { ...current, balls }
+      if (synced) setView(previous => ({ ...previous, balls }))
+    }
 
     function historyPath(match) {
       const query = new URLSearchParams({ through: match.seq, roundId: match.roundId })
@@ -31,6 +37,13 @@ export function useMatch(matchId, withHistory) {
         matchId,
         since: current.match.seq,
         waitForReplay: true,
+        onChat,
+        onCommentary: withHistory ? ({ roundId, seq, commentary }) => mergeCommentary(roundId, seq, commentary) : undefined,
+        onLeaderboard: withHistory ? ({ roundId, seq }) => {
+          if (current.match.roundId !== roundId) return
+          current = { ...current, leaderboardSeq: seq }
+          if (synced) setView({ ...current, status: 'live' })
+        } : undefined,
         onBall(ball) {
           const { match, balls } = current
           const sameRound = ball.roundId === match.roundId
@@ -38,6 +51,7 @@ export function useMatch(matchId, withHistory) {
           const nextScore = applyDelivery(score, scoringInput(ball))
           current = {
             match: { id: matchId, seq: ball.seq, roundId: ball.roundId, score: nextScore },
+            leaderboardSeq: sameRound ? current.leaderboardSeq : undefined,
             balls: withHistory ? [...(sameRound ? balls : []), ball] : [],
             latestLive: synced ? ball : null,
           }
@@ -91,7 +105,7 @@ export function useMatch(matchId, withHistory) {
       window.removeEventListener('online', connect)
       window.removeEventListener('offline', offline)
     }
-  }, [matchId, withHistory, attempt])
+  }, [matchId, withHistory, attempt, onChat])
 
   return {
     ...view,
