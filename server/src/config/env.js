@@ -44,7 +44,7 @@ export function readConfig(env) {
   if (Buffer.byteLength(jwtSecret.trim()) < 32) {
     throw new Error('JWT_SECRET must have at least 32 bytes of private key material.')
   }
-  return { port, clientOrigin, jwtSecret, secureCookies: mode === 'production', database: { uri, dbName: databaseNames[mode] } }
+  return { port, clientOrigin, jwtSecret, openAiApiKey: env.OPENAI_API_KEY?.trim(), secureCookies: mode === 'production', database: { uri, dbName: databaseNames[mode] } }
 }
 
 export const config = readConfig(process.env)
