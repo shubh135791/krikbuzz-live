@@ -1,6 +1,9 @@
 // Start with the sequence belonging to the caller's score snapshot. onBall
 // applies one delivery synchronously. Call the returned cleanup on unmount.
-export function subscribeToMatch({ matchId, since = 0, onBall, waitForReplay = false, onStatus = () => {} }) {
+export function subscribeToMatch({
+  matchId, since = 0, onBall, onLeaderboard, onChat, onCommentary,
+  waitForReplay = false, onStatus = () => {},
+}) {
   if (!matchId || !Number.isSafeInteger(since) || since < 0) {
     throw new RangeError('Invalid match subscription')
   }
@@ -16,6 +19,9 @@ export function subscribeToMatch({ matchId, since = 0, onBall, waitForReplay = f
     url.searchParams.set('matchId', matchId)
     url.searchParams.set('since', lastApplied)
     if (waitForReplay) url.searchParams.set('sync', '1')
+    if (onChat) url.searchParams.set('chat', '1')
+    if (onCommentary) url.searchParams.set('commentary', '1')
+    if (onLeaderboard) url.searchParams.set('leaderboard', '1')
     const current = new WebSocket(url)
     socket = current
     onStatus('connecting')
@@ -31,6 +37,12 @@ export function subscribeToMatch({ matchId, since = 0, onBall, waitForReplay = f
           attempts = 0
           onStatus('caught-up')
         }
+        if (ball.type === 'leaderboard' && ball.matchId === matchId && ball.seq === lastApplied) {
+          onLeaderboard?.(ball)
+        }
+        if (ball.type === 'chat' && ball.message?.matchId === matchId) onChat?.(ball.message)
+        if (ball.type === 'commentary' && ball.matchId === matchId && Number.isSafeInteger(ball.seq) &&
+            ball.seq > 0 && ball.seq <= lastApplied && typeof ball.commentary === 'string') onCommentary?.(ball)
         if (ball.type !== 'ball') return
         if (ball.matchId !== matchId || !Number.isSafeInteger(ball.seq) || ball.seq < 1) {
           throw new Error('Invalid delivery')

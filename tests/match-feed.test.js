@@ -64,4 +64,26 @@ describe('browser match feed', () => {
     expect(status).toHaveBeenLastCalledWith('invalid-subscription')
     expect(Socket.clients).toHaveLength(2)
   })
+
+  it('keeps the connection syncing until the server confirms the applied cursor', () => {
+    const updates = []
+    const stop = subscribeToMatch({
+      matchId: 'demo',
+      since: 30,
+      waitForReplay: true,
+      onBall: ball => updates.push(ball.seq),
+      onStatus: state => updates.push(state),
+    })
+    try {
+      const socket = Socket.clients.at(-1)
+      expect(socket.url.searchParams.get('sync')).toBe('1')
+      socket.onopen()
+      socket.ball(31)
+      expect(updates).toEqual(['connecting', 'syncing', 31])
+      socket.onmessage({ data: '{"type":"caught-up","seq":31}' })
+      expect(updates.at(-1)).toBe('caught-up')
+    } finally {
+      stop()
+    }
+  })
 })
