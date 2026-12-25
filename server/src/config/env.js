@@ -39,12 +39,33 @@ export function readConfig(env) {
     throw new Error(`${key} must be a valid MongoDB connection string.`)
   }
 
-  // Local sessions expire on a process restart unless a stable secret is configured.
+  const redisUrl = env.REDIS_URL?.trim()
+  if (redisUrl && !env.JWT_SECRET) throw new Error('Set the same JWT_SECRET on both APIs when using Redis.')
+  // Local standalone sessions expire on restart unless a stable secret is configured.
   const jwtSecret = env.JWT_SECRET ?? (mode === 'production' ? '' : randomBytes(32).toString('hex'))
   if (Buffer.byteLength(jwtSecret.trim()) < 32) {
     throw new Error('JWT_SECRET must have at least 32 bytes of private key material.')
   }
-  return { port, clientOrigin, jwtSecret, openAiApiKey: env.OPENAI_API_KEY?.trim(), secureCookies: mode === 'production', database: { uri, dbName: databaseNames[mode] } }
+  const instanceId = env.INSTANCE_ID ?? 'standalone'
+  if (!/^[\w-]{1,64}$/.test(instanceId)) {
+    throw new Error('INSTANCE_ID must be 1–64 letters, digits, underscores or hyphens.')
+  }
+  if (redisUrl) {
+    const redis = URL.parse(redisUrl)
+    if (!redis?.hostname || !['redis:', 'rediss:'].includes(redis.protocol)) {
+      throw new Error('REDIS_URL must be a redis:// or rediss:// URL with a host.')
+    }
+  }
+  const redisChannel = env.REDIS_CHANNEL ?? 'krikbuzz:' + databaseNames[mode] + ':match-events:v1'
+  if (!/^[\w:-]{1,120}$/.test(redisChannel)) {
+    throw new Error('REDIS_CHANNEL must be 1–120 letters, digits, underscores, colons or hyphens.')
+  }
+  return {
+    port, clientOrigin, jwtSecret, instanceId, secureCookies: mode === 'production',
+    redis: redisUrl ? { url: redisUrl, channel: redisChannel } : undefined,
+    openAiApiKey: env.OPENAI_API_KEY?.trim(),
+    database: { uri, dbName: databaseNames[mode] },
+  }
 }
 
 export const config = readConfig(process.env)

@@ -18,6 +18,10 @@ export function createApp({
 } = {}) {
   const app = express()
 
+  app.use((_req, res, next) => {
+    res.set('X-Krikbuzz-Instance', config.instanceId)
+    next()
+  })
   app.use(helmet())
   app.use(cors({ origin: config.clientOrigin }))
   app.use(express.json({ limit: '32kb' }))

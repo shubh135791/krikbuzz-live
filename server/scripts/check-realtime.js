@@ -107,6 +107,9 @@ async function calibrate(app) {
 function connectFan(app, fan, since) {
   const socket = app.socket(since)
   const session = { socket, fan, since, last: since, marker: null, receipts: [], errors: [], closing: false }
+  socket.on('upgrade', response => {
+    session.instance = response.headers['x-krikbuzz-instance'] ?? 'unknown'
+  })
   socket.on('message', raw => {
     const receivedAt = clock()
     try {
@@ -176,7 +179,7 @@ function compare(session, history) {
   }
   for (const seq of expected.keys()) if (!seen.has(seq)) problems.missing.push(seq)
   return {
-    fan: session.fan, fromSeq: history[0].seq, throughSeq: history.at(-1).seq,
+    fan: session.fan, instance: session.instance, fromSeq: history[0].seq, throughSeq: history.at(-1).seq,
     ...problems, errors: [...session.errors],
     receipts: receipts.map(({ ball, receivedAt, replay }) => ({
       seq: ball.seq, receivedAtMs: round(receivedAt), replay,
@@ -291,8 +294,10 @@ async function main() {
     const { fans = [], error, latencyMs, maxSimulatorGapMs, passed } = result
     const counts = Object.fromEntries(['missing', 'duplicates', 'outOfOrder', 'mismatches', 'errors']
       .map(key => [key, fans.reduce((sum, fan) => sum + fan[key].length, 0)]))
-    report.checks[mode] = { ...result, counts }
-    console.log(JSON.stringify({ mode, passed, error, latencyMs, maxSimulatorGapMs, ...counts }))
+    const instances = Object.fromEntries(Object.entries(Object.groupBy(fans, fan => fan.instance))
+      .map(([instance, connected]) => [instance, connected.length]))
+    report.checks[mode] = { ...result, counts, instances }
+    console.log(JSON.stringify({ mode, passed, error, instances, latencyMs, maxSimulatorGapMs, ...counts }))
   }
   report.finishedAt = new Date().toISOString()
   report.passed = Object.values(report.checks).every(check => check.passed)

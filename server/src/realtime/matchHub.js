@@ -26,7 +26,7 @@ function sendBall(fan, ball, serialized) {
 }
 
 export function attachMatchHub(server, {
-  readPage = ballsThrough, heartbeatMs = 30000, subscribe = subscribeToDatabaseEvents
+  readPage = ballsThrough, heartbeatMs = 30000, subscribe = subscribeToDatabaseEvents, instanceId,
 } = {}) {
   const sockets = new WebSocketServer({ noServer: true, maxPayload: 1024 })
   const rooms = new Map()
@@ -34,6 +34,9 @@ export function attachMatchHub(server, {
   let streamReady
   let stopped = false
 
+  if (instanceId) {
+    sockets.on('headers', headers => headers.push('X-Krikbuzz-Instance: ' + instanceId))
+  }
 
   function broadcast({ id, matchId, payload }) {
     const room = rooms.get(matchId)
