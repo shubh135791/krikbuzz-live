@@ -13,6 +13,7 @@ const statuses = {
   live: 'Live',
   'caught-up': 'Caught up',
   reconnecting: 'Reconnecting',
+  offline: 'Offline',
   stale: 'Feed unavailable',
 }
 const dismissals = {
@@ -96,7 +97,7 @@ function matchSummary(score, innings) {
 function ScoreStrip({ match, status, latestLive }) {
   const { score } = match
   const innings = score.innings.at(-1)
-  const stale = status === 'reconnecting' || status === 'stale'
+  const stale = status === 'reconnecting' || status === 'stale' || status === 'offline'
   const effect = latestLive?.dismissal ? 'wicket' : latestLive?.boundary ? 'boundary' : undefined
   return <section className="match-strip" aria-label="Current score" data-seq={match.seq}>
     {effect && <span key={latestLive.seq} data-effect={effect} className="match-score-effect" aria-hidden="true" />}
@@ -245,6 +246,7 @@ const stateText = {
   loading: 'Loading match…',
   empty: 'Match not found.',
   error: 'Could not load match data.',
+  offline: 'You are offline.',
 }
 
 export default function MatchCentre({ matchId, landing = false }) {
@@ -265,7 +267,7 @@ export default function MatchCentre({ matchId, landing = false }) {
   }
   const chatListener = useRef(null)
   const onChat = useCallback(message => chatListener.current?.(message), [])
-  const { match, balls, status, latestLive, leaderboardSeq, retry } = useMatch(
+  const { match, balls, status, latestLive, leaderboardSeq, announcement, retry } = useMatch(
     matchId, !landing, landing ? undefined : onChat,
   )
   const live = status === 'live' || status === 'caught-up'
@@ -277,6 +279,7 @@ export default function MatchCentre({ matchId, landing = false }) {
     <a className="match-skip" href="#match-content">Skip to match content</a>
     <MatchHeader landing={landing} />
     <main id="match-content" className="match-shell match-main" tabIndex={-1}>
+      <p className="sr-only" role="status" aria-atomic="true">{announcement}</p>
       {!match ? <section className="match-card match-state">
         <h1>{landing ? 'Matches' : 'Match centre'}</h1>
         <p role="status">{stateText[status]}</p>
@@ -298,7 +301,7 @@ export default function MatchCentre({ matchId, landing = false }) {
             visible={tab === 'chat'} listener={chatListener} />
         </div>}
         {(openedAsk || tab === 'ask') && <div hidden={tab !== 'ask'}>
-          <AskPanel key={matchId} matchId={matchId} roundId={match.roundId} visible={tab === 'ask'} />
+          <AskPanel key={matchId} matchId={matchId} roundId={match.roundId} offline={status === 'offline'} visible={tab === 'ask'} />
         </div>}
         {!landing && <div className="match-grid" hidden={tab !== 'score'}>
           <LiveDetails score={match.score} balls={balls} playerName={playerName} />
