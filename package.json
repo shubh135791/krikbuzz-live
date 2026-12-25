@@ -17,6 +17,7 @@
     "db:stop": "docker compose stop mongo",
     "test:db": "node --test --test-concurrency=1 tests/*.integration.js",
     "start": "node server/src/server.js",
+    "start:relay": "node server/src/relay.js",
     "admin:create": "node server/scripts/create-admin.js",
     "test:realtime": "node server/scripts/check-realtime.js"
   },

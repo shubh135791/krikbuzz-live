@@ -6,7 +6,11 @@ import { Prediction } from '../models/Prediction.js'
 import { Ball, publicBall } from '../models/Ball.js'
 import { ChatMessage } from '../models/ChatMessage.js'
 import { ChatRateLimit } from '../models/ChatRateLimit.js'
+import { prepareWicketPush } from '../models/WicketPush.js'
 import { config } from '../config/env.js'
+import { InningsSummary } from '../models/InningsSummary.js'
+import { queueInningsSummary } from './inningsSummaries.js'
+import { queueWicketPush } from './wicketPushWorker.js'
 import { recoverPendingPredictions, settleDeliveryOver } from './leaderboard.js'
 import { applyDelivery, createMatch, replayMatch, scoringInput } from '../../../shared/scoring.js'
 
@@ -52,6 +56,8 @@ async function initialize() {
   await Prediction.createIndexes()
   await ChatMessage.createIndexes()
   await ChatRateLimit.createIndexes()
+  await InningsSummary.createIndexes()
+  await prepareWicketPush()
   await seedMatch()
   await recoverPendingPredictions()
 }
@@ -177,6 +183,10 @@ async function commitDelivery(match, delivery) {
     // The committed ball doubles as its durable commentary job.
     const ball = new Ball({ ...data, commentaryDueAt: match.startedAt })
     await ball.save({ session })
+    if (config.vapid && data.dismissal) {
+      await queueWicketPush(data, innings, score.teams, session, match.startedAt)
+    }
+    if (inningsEnded) await queueInningsSummary(data, innings, score.teams, session, match.startedAt)
     return { ball: publicBall(ball.toObject()), match: { id: matchId, seq, roundId, score } }
   }, transactionOptions)
 }

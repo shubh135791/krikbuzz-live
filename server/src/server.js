@@ -1,16 +1,14 @@
 import mongoose from 'mongoose'
 import app from './app.js'
 import { attachMatchHub } from './realtime/matchHub.js'
+import { subscribeThroughRedis } from './realtime/redisEvents.js'
 import { prepareMatches } from './services/matches.js'
-import { createSimulator } from './simulator/matchSimulator.js'
 import { config } from './config/env.js'
-import { createCommentaryProvider } from './services/commentaryProvider.js'
-import { startCommentaryWorker } from './services/commentaryWorker.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
+import { startMatchJobs } from './services/matchJobs.js'
 
-const simulator = createSimulator('demo')
-let commentaryWorker
 let retryTimer
+let jobs
 let stopping = false
 
 mongoose.connection.on('connected', () => console.log('MongoDB connected.'))
@@ -34,10 +32,7 @@ async function startMatches() {
   if (stopping) return
   try {
     await prepareMatches()
-    if (!stopping) {
-      simulator.start()
-      commentaryWorker = startCommentaryWorker(config.openAiApiKey ? createCommentaryProvider({ apiKey: config.openAiApiKey }) : null)
-    }
+    if (!stopping && !config.redis) jobs = startMatchJobs(config.openAiApiKey, config.vapid)
   } catch (error) {
     if (stopping) return
     console.error('Match initialization failed. Retrying in 5s.', error.name)
@@ -46,17 +41,21 @@ async function startMatches() {
 }
 
 const server = app.listen(config.port, '127.0.0.1', () => {
-  console.log(`Krikbuzz API running at http://127.0.0.1:${config.port}`)
+  const mode = config.redis ? 'Redis subscriber' : 'standalone'
+  console.log(`Krikbuzz API ${config.instanceId} running at http://127.0.0.1:${config.port} (${mode})`)
   startDatabase()
 })
 
-const hub = attachMatchHub(server)
+const hub = attachMatchHub(server, {
+  instanceId: config.instanceId,
+  subscribe: config.redis ? subscribeThroughRedis(config.redis) : undefined,
+})
 
 function shutdown() {
   if (stopping) return
   stopping = true
   clearTimeout(retryTimer)
-  const stopped = Promise.all([simulator.stop(), hub.close(), commentaryWorker?.stop()])
+  const stopped = Promise.all([hub.close(), jobs?.stop()])
   server.close(async () => {
     await stopped
     await disconnectDatabase()

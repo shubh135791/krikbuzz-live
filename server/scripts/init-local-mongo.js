@@ -12,9 +12,15 @@ async function initialize() {
   const admin = client.db('admin')
   const current = await admin.command({ hello: 1 })
   if (!current.setName && current.isreplicaset) {
-    await admin.command({
-      replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host }] },
-    })
+    try {
+      await admin.command({
+        replSetInitiate: { _id: 'rs0', members: [{ _id: 0, host }] },
+      })
+    } catch (error) {
+      // During startup or concurrent setup, an initialized set may not yet
+      // advertise setName. Continue waiting for its primary in that case.
+      if (error.code !== 23) throw error
+    }
   }
 
   for (let i = 0; i < 60; i++) {

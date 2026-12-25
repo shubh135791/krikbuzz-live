@@ -7,5 +7,17 @@ services:
       - "127.0.0.1:27017:27017"
     volumes:
       - mongo-data:/data/db
+  redis:
+    image: redis:7.4-alpine
+    profiles: [scale]
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    ports:
+      - "127.0.0.1:6379:6379"
+  gateway:
+    image: nginx:1.28-alpine
+    profiles: [scale]
+    network_mode: host
+    volumes:
+      - ./ops/nginx.conf:/etc/nginx/nginx.conf:ro
 volumes:
   mongo-data:

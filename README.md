@@ -1,6 +1,29 @@
 # Krikbuzz Live
 
-A cricket match centre in development with a React client, Express API and MongoDB. Fans can register, log in, view their account and log out. A private provisioning command creates administrators. The public /status page checks the HTTP server and database separately. Checks run on page load and whenever you select **Check again**.
+A cricket match centre with a React client, Express API and MongoDB. It includes an automatic demo match, ordered live deliveries and replay, predictions, rankings, moderated chat, recorded-stat answers, commentary, innings summaries, offline scorecards, wicket push and voice question input. See [ARCHITECTURE.md](ARCHITECTURE.md) for the data model, recovery flow, AI grounding and scaling trade-offs.
+
+## Feature status
+
+| Requirement | Implementation and verification |
+| --- | --- |
+| M1 Auth and roles | Signup, login, session restoration, logout and database-backed fan/admin checks have integration coverage. Create test accounts using the steps below. |
+| M2 Stored live feed | Sequenced deliveries, legal-ball scoring, extras, innings, round rollover and replay have unit and integration coverage. |
+| M3 Realtime | Local 50-client fan-out and ordered replay are tested. Repeat the latency test against the eventual hosted link. |
+| M4 Predictions | Server locking, unique picks, bucket scoring and leaderboard settlement have concurrency tests. |
+| M5 Fan chat | Persistence, realtime delivery, five-message rate limit, blocked content and provider failure handling are tested with controlled moderation responses. Real provider verification needs an API key. |
+| M6 AI | Commentary, grounded Ask answers and guardrails have provider-adapter and database tests. Live OpenAI commentary, moderation and intent classification still need a configured key and provider checks. |
+| M7 Product quality | Mobile layouts, keyboard navigation, loading/error states and reconnect flows have browser checks. |
+| G1 Redis | Two API instances and a relay are implemented. See ops/SCALING.md for local checks and deployment setup. |
+| G2 Innings summaries | Recorded facts, three highlights, retries and round isolation have integration coverage. |
+| Bonus PWA | Saved public scorecards, offline navigation and reconnect across a round change have mobile browser coverage. |
+| Bonus wicket push | Subscription API, worker retries, background service worker display and click routing are implemented. Actual device popups depend on browser/OS settings and live push-provider delivery. |
+| Bonus voice Ask | Browser speech recognition populates editable text. Simulated speech events cover dictation, errors and cleanup. Physical microphone/service verification remains device-dependent. |
+
+Free hosting, hosted incognito checks, real provider/device checks and the 100,000-fan load exercise remain pending. Current local tests establish behavior at their measured load. The larger capacity plan is in [ops/SCALING.md](ops/SCALING.md).
+
+The 24 December 2026 local review passed 71 unit tests, 45 database integration tests, the separate Redis two-API test, and the production build. Desktop keyboard and 320px mobile checks covered authentication, chat with controlled moderation, predictions, rankings, Ask, offline recovery and role UI. Speech events and performer-choice submissions passed separate checks. A final standalone preview check with 50 clients measured maximum delivery latency of 34.86 ms (p95 30.47 ms), with no missing, duplicate or out-of-order balls, and passed reconnect replay. An earlier run under concurrent build/test load exceeded one second, so deployment capacity still requires measurement.
+
+Browser notification checks passed using a controlled subscription and injected push event after native browser subscription failed with permission denied in this environment. This verifies service-worker display and click handling. Real push-provider delivery and a visible popup on the user's device remain pending.
 
 ## Run locally
 
@@ -144,7 +167,7 @@ The last score remains visible while reconnecting. The connection requests an op
 
 Open a standard WebSocket at `/ws?matchId=demo&since=100`. Use the sequence in the current match snapshot for a first visit, or the last consecutively applied sequence on reconnect. Omitting `since` starts at zero. Each JSON message has `type: "ball"` and the same delivery fields as the HTTP history, including `matchId`, `roundId` and the top-level integer `seq`. The match feed is public and read-only.
 
-Each API process shares one MongoDB change stream among its sockets. The database user needs permission to watch inserts on the balls collection. The hub registers a fan in its match room, queues live inserts, captures the latest stored sequence and reads history through that sequence in pages of 128. It drains the queue, skipping overlapping deliveries, before switching the fan to live delivery. A heartbeat checks connections every 30 seconds. A full send buffer or replay queue closes the affected connection so the client can resume at its own pace.
+Each API process shares one MongoDB change stream among its sockets. The database user needs permission to watch the match database for ball and chat inserts and commentary updates. The hub registers a fan in its match room, queues live inserts, captures the latest stored sequence and reads history through that sequence in pages of 128. It drains the queue, skipping overlapping deliveries, before switching the fan to live delivery. A heartbeat checks connections every 30 seconds. A full send buffer or replay queue closes the affected connection so the client can resume at its own pace.
 
 The browser service `subscribeToMatch({ matchId, since, onBall, onStatus })` returns a cleanup function. Apply each ball synchronously in `onBall`. The service ignores duplicates and reconnects with exponential backoff and jitter after a gap or interrupted connection. An unknown match or cursor ahead of the match closes with code 1008. Fetch a valid snapshot before subscribing again.
 
@@ -180,6 +203,8 @@ The report records committed sequence numbers, server timestamps, client receipt
 
 Clock samples use the `X-Server-Time-Ms` response header from `/api/health`. Latency starts at the stored ball timestamp, which the writer assigns before its insert commits. The estimate includes storage and fan-out time. The calibration assumes the API host clock and ball writer clock agree across instances. Run the benchmark from the intended client region and use `--revision <deployed-commit-hash>` with the deployed origin to label that report.
 
+See [Two API instances with Redis](ops/SCALING.md) for the local Nginx gateway, replay and recovery steps, and the capacity test plan.
+
 ## Over predictions
 
 Fans can submit one pick for the next eligible over from the public match page after logging in. The allowed run buckets are `0-5`, `6-10` and `11+`. The first delivery closes that over, including a wide or no-ball. After the last over of the first innings starts, the next eligible over is the first over of the chase.
@@ -187,6 +212,71 @@ Fans can submit one pick for the next eligible over from the public match page a
 Use `POST /api/matches/:id/predictions` with a fan Bearer token and a JSON body such as `{"innings":1,"over":2,"bucket":"6-10"}`. Pass the optional `roundId` from the displayed snapshot to bind a submission to that round. A successful submission returns 201 and the saved prediction. Duplicate picks, stale rounds and ineligible overs return 409. `GET /api/matches/:id/predictions` returns the authenticated fan's saved choices for the current round.
 
 The match sequence check and prediction insert run in one transaction that writes the same match document as the delivery writer. A unique index enforces one prediction per round, fan, innings and over. New picks start with zero points and pending settlement.
+
+## Prediction scoring and live leaderboard
+
+Each over is scored when its sixth legal ball is recorded or when the innings ends. The total includes all runs and extras credited to that over. An exact bucket earns 10 points, either adjacent bucket earns 3, and a bucket two steps away earns 0. A shortened final over uses the runs actually scored. If a predicted over was never played, the pick is void and does not add a ranking entry.
+
+The ball insert and settlement commit together. Only pending predictions can settle, and a startup recovery checks pending picks from earlier versions against recorded balls. A new round starts a fresh board while settled picks from the previous round stay in storage.
+
+`GET /api/matches/:id/leaderboard` returns the current round and its top ten ranked fans. Sending a Bearer token also returns that fan's own rank and points once they have a settled pick. Equal totals share a rank and the next rank skips the tied places. For example, two fans tied for first are followed by rank 3. The display uses ascending user ID to order tied entries consistently.
+
+WebSocket subscribers can add `leaderboard=1` to receive a `leaderboard` event with `matchId`, `roundId` and `seq` after an over closes. The match page fetches the updated board after each event, after reconnecting, and when the round changes.
+
+## Fan chat API
+
+Set `OPENAI_API_KEY` in the server's private environment and restart the API to enable posting. The server submits the message text to the OpenAI moderation endpoint using `omni-moderation-latest`. It sends no account or match identifiers to the provider. The timeout is 3.5 seconds, with up to 16 moderation requests in flight per API process. Logs record the model, result, provider status and latency without message text or credentials. Chat returns a retryable 503 when the key is missing or moderation is unavailable.
+
+Send `POST /api/matches/:id/chat` with a fan Bearer token and a JSON body such as `{"text":"What a cover drive!"}`. A successful request returns HTTP 201 with a `message` containing its `id`, `matchId`, `senderId`, `senderName`, `text` and `createdAt`. The server trims the text, enforces a length of 1 to 280, and takes the sender identity from the session.
+
+| Status | Meaning |
+| --- | --- |
+| 400 | Missing, invalid or oversized text, or unexpected request fields |
+| 401 / 403 | Missing or invalid session / account lacks the fan role |
+| 404 | Unknown match |
+| 422 | Moderation blocked the message |
+| 429 | Fan reached five submissions in the past ten seconds. `Retry-After` gives the wait in seconds. |
+| 503 | Moderation is unavailable. Retry after the indicated wait. |
+
+MongoDB reserves a slot atomically using the database clock. Each fan shares the same rolling limit across matches and browser tabs. Valid submissions count toward the limit when moderation blocks them or the provider fails. Invalid input and rate-limited requests do not consume a slot. The window expires automatically. Only approved messages are written to chat storage. Open **Fan chat** on the match page to read or send messages. The score stays visible while the chat is open. Guests can read and fan accounts can post. A failed send keeps the draft for editing or retry.
+
+`GET /api/matches/:id/chat` returns the latest 30 approved messages in ascending message ID order and a `nextBefore` cursor. Pass `?before=<nextBefore>` to read the previous page. A null cursor marks the earliest page. WebSocket clients opt in with `chat=1`. The hub watches committed inserts and sends `{"type":"chat","message":{...}}` to subscribed sockets in that match. Chat messages carry their own ID. After reconnect the browser fetches history back to its previous snapshot and merges by ID, including any posts received during the refresh.
+
+Run `npm test -- tests/chat-moderation.test.js` and `node --test tests/chat.integration.js` with MongoDB running. Tests simulate the provider to cover approvals, abuse, malformed responses, timeouts, concurrent limits and missing configuration. To verify a configured provider separately, sign in as a fan, submit a safe test message such as `What a cover drive!`, and check for 201 and the moderation result in the server log.
+
+## AI ball commentary
+
+Set `OPENAI_API_KEY` in the server's private environment and restart. Each new ball carries a commentary job in the same MongoDB document as the delivery. The score and ball feed publish as soon as the scoring transaction commits. The background worker allows up to three requests in flight per API process and uses an eight-second provider timeout. The lease on each job prevents duplicate workers from publishing a line and lets another worker recover the job after a process restart.
+
+The worker builds short wording options from the saved ball and its round roster. OpenAI (`gpt-4.1-mini`) chooses the clearest line. The worker only stores an exact match for an approved option. After a failure it delays the next attempt by 5, 10 and then 20 seconds. After four failures the row continues to show the recorded cricket outcome. Without a key the server displays those outcomes and keeps new commentary jobs pending. Balls stored before the commentary feature continue to show their recorded outcomes. The server logs pending jobs, exhausted jobs and the age of the next scheduled job every minute when the worker is running.
+
+History responses include `commentary` on balls with a saved line. A subscriber can add `commentary=1` to receive `{ "type": "commentary", "matchId": "demo", "roundId": "…", "seq": 42, "commentary": "…" }`. These events update the original delivery, and the browser refreshes the round's saved commentary after catching up on the ball stream.
+
+Run `node --test tests/commentary.integration.js` to exercise the provider adapter with controlled HTTP responses, reordered completion, recovery after a failed job and the public history API.
+
+## Ask the match
+
+Open **Ask the match** on the match page, or send `POST /api/matches/:id/ask` with `{"question":"Who is the top scorer?"}`. Guests can use this endpoint. It returns an `answer` string, a `status` of `answered`, `clarify`, `unavailable` or `unsupported`, and the `seq` and `roundId` of the score used. Questions are limited to 240 characters and 30 requests per minute per client IP on each API process.
+
+On a browser that supports speech recognition, choose **Speak question**, allow the microphone, and say your question in English. Review or edit the transcript in the question field, then choose **Ask**. Speech recognition requires a secure context (HTTPS or localhost). The browser may use its own online speech service. Krikbuzz sends only the submitted text to the match API. Typing remains available when voice input is unavailable.
+
+Supported stats include top scorer, top wicket taker, batter and team runs, wickets, sixes, bowling figures, over runs, target, and required run rate. Use a full player or team name and include an innings number to specify the scope. For example, ask **How many runs in over 1 of innings 2?** An over query without a number uses the most recent recorded over of the selected innings. Both leader queries include tied players. Over totals include extras.
+
+**Who is the top performer?** returns `clarify` with `choices` containing a `label` and a follow-up `question` for top scorer and top wicket taker. Selecting an option submits that question with the requested team or innings scope.
+
+Common phrasings work without an API key. With `OPENAI_API_KEY`, the server also sends unmatched questions to OpenAI for classification into an allowed intent and optional named subject. The server checks that name against the question and roster. The API renders the answer from the MongoDB score snapshot and ball records through that sequence. The classifier supplies no answer text or database query. Unavailable stats and future predictions return a clear response.
+
+Run `node --test tests/ask.integration.js` to verify the answer contract, seeded scorecard facts, scope across rounds, and provider validation with controlled responses.
+
+## Wicket alerts
+
+Generate a VAPID key pair with `npx --no-install web-push generate-vapid-keys --json`. Set `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` in the private server environment. Use a `mailto:` contact or a public HTTPS contact URL for the subject. Use the same pair in every API instance and the relay. Keep the pair stable because browsers bind subscriptions to its public key.
+
+Run the production build and open a match over HTTPS or on localhost for development. Choose **Turn on wicket alerts**, allow browser notifications, then background the app. A wicket notification shows the dismissed player and the score at that delivery. Tap it to open the match. Use **Turn off wicket alerts** to stop alerts for that match on the current browser. On supported iOS versions, open the app from the Home Screen to enable Web Push.
+
+The score transaction queues a wicket event in MongoDB. In standalone mode the API process runs the push worker. In Redis mode the relay runs it. The worker only sends to subscriptions that existed before the wicket, drops expired endpoints when providers return 404 or 410, and discards stale events after five minutes. Each wicket and subscription has a unique delivery claim. An interrupted send can be lost because retrying an unconfirmed request could show a duplicate. Ball history and WebSocket replay do not enqueue notifications.
+
+Run `node --test tests/wicket-push.integration.js` with the MongoDB replica set to verify the queue, concurrent claims, replay, opt-out and expired endpoint cleanup. Verify delivery separately on a supported device with an active subscription.
 
 ## AI usage log
 
@@ -199,3 +289,8 @@ The match sequence check and prediction insert run in one transaction that write
 | 22 Dec 2026 | Codex assisted with match storage, the public match routes and integration tests. | Verify ordered history, duplicate writes, transaction rollback, round transitions and replay after restarting the API. |
 | 22 Dec 2026 | Codex assisted with delivery generation, scheduling, admin controls and tests. | Check a short unattended game, database commit intervals, simultaneous timers, restart recovery and browser permissions. |
 | 23 Dec 2026 | Codex assisted with WebSocket delivery, reconnect handling and regression tests. | Run the browser service tests, the local 50-client test, replay across a server restart and round change, and the development proxy smoke check. |
+| 23 Dec 2026 | Codex assisted with the chat API, OpenAI moderation adapter and MongoDB rate limiting. | Run provider and MongoDB integration tests, including concurrent submissions and failed moderation. |
+| 23 Dec 2026 | Codex assisted with match chat history, WebSocket delivery and the React chat panel. | Verify pagination, room isolation, reconnect, draft recovery and score updates. |
+| 23 Dec 2026 | Codex assisted with the background commentary worker, provider validation and the ball feed. | Verify delayed and reordered updates, retry recovery, reconnect and the saved history. |
+| 23 Dec 2026 | Codex assisted with Ask intent recognition, MongoDB answers and the match panel. | Verify tie handling, extras, missing data, scope, refusals and retry. |
+| 24 Dec 2026 | Codex assisted with browser speech input, performer clarification and final integration review. | Run speech-event checks, grounded choice answers, unit/database suites, browser recovery and 50-client checks. Physical microphone, provider and hosting verification remain pending. |

@@ -66,6 +66,7 @@ button:not(:disabled) { cursor: pointer; }
   box-shadow: 0 2px 3px #19324705;
 }
 .control:focus-within { border-color: #008465; box-shadow: 0 0 0 3px #00846518; }
+.control:has(input:focus-visible) { outline: 2px solid #007556; outline-offset: 2px; }
 .control input { width: 0; min-width: 0; flex: 1; height: 52px; padding-right: 10px; outline: none; color: #132837; }
 .control input::placeholder { color: #6a7c8b; font-size: .94rem; }
 .control button { width: 48px; height: 48px; display: grid; place-items: center; border-radius: 9px; }

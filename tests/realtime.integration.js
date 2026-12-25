@@ -51,8 +51,9 @@ async function startServer(options) {
   }
 }
 
-async function connect(url, id, since) {
-  const socket = new WebSocket(url + '?matchId=' + id + '&since=' + since)
+async function connect(url, id, since, sync = false) {
+  const query = new URLSearchParams({ matchId: id, since, sync: sync ? '1' : '0' })
+  const socket = new WebSocket(url + '?' + query)
   const balls = []
   socket.onmessage = ({ data }) => balls.push(JSON.parse(data))
   await once(socket, 'open', { signal: AbortSignal.timeout(5000) })
@@ -149,14 +150,15 @@ test('invalid cursors and unknown matches are rejected', async t => {
 })
 
 test('heartbeat removes an unresponsive client while another fan keeps receiving balls', async t => {
-  const server = await startServer({ heartbeatMs: 100 })
+  const server = await startServer({ heartbeatMs: 500 })
   t.after(() => server.stop())
   const id = ids[1]
   const seq = (await Match.findById(id)).seq
-  const active = await connect(server.url, id, seq)
+  const active = await connect(server.url, id, seq, true)
+  await until(() => active.balls.some(message => message.type === 'caught-up'))
   const silent = new PingClient(server.url + '?matchId=' + id + '&since=' + seq, { autoPong: false })
   await once(silent, 'close', { signal: AbortSignal.timeout(5000) })
   await simulateNextBall(id)
-  await until(() => active.balls.length === 1)
-  assert.equal(active.balls[0].seq, seq + 1)
+  await until(() => active.balls.some(message => message.type === 'ball'))
+  assert.equal(active.balls.find(message => message.type === 'ball').seq, seq + 1)
 })
