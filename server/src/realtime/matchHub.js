@@ -6,7 +6,7 @@ const pageSize = 128
 const maxPending = 512
 const maxBufferedBytes = 256 * 1024
 
-const eventFeature = { chat: 'chat', commentary: 'commentary' }
+const eventFeature = { chat: 'chat', commentary: 'commentary', 'innings-summary': 'summaries' }
 const recentEventLimit = 2048
 
 function sendBall(fan, ball, serialized) {
@@ -72,10 +72,10 @@ export function attachMatchHub(server, {
     return streamReady
   }
 
-  async function join(socket, matchId, since, { sync, leaderboard, chat, commentary }) {
+  async function join(socket, matchId, since, { sync, leaderboard, chat, commentary, summaries }) {
     const room = rooms.get(matchId) ?? new Set()
     rooms.set(matchId, room)
-    const fan = { socket, seq: since, pending: [], leaderboard, chat, commentary }
+    const fan = { socket, seq: since, pending: [], leaderboard, chat, commentary, summaries }
     room.add(fan)
     socket.once('close', () => {
       room.delete(fan)
@@ -117,7 +117,7 @@ export function attachMatchHub(server, {
       ws.on('pong', () => { ws.isAlive = true })
       ws.on('error', () => ws.terminate())
       ws.on('message', () => ws.close(1008, 'Read-only feed'))
-      const features = Object.fromEntries(['sync', 'leaderboard', 'chat', 'commentary'].map(key => [key, params.get(key) === '1']))
+      const features = Object.fromEntries(['sync', 'leaderboard', 'chat', 'commentary', 'summaries'].map(key => [key, params.get(key) === '1']))
       join(ws, matchId, Number(since), features).catch(() => ws.close(1013, 'Match feed unavailable'))
     })
   }

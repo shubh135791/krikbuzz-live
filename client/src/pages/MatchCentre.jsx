@@ -7,6 +7,7 @@ import Leaderboard from '../components/Leaderboard.jsx'
 import PredictionPanel from '../components/PredictionPanel.jsx'
 import Brand from '../components/Brand.jsx'
 import { useMatch } from '../hooks/useMatch.js'
+import { useInningsSummaries } from '../hooks/useInningsSummaries.js'
 import './match-centre.css'
 
 const statuses = {
@@ -227,17 +228,45 @@ function InningsCard({ innings, playerName }) {
   </>
 }
 
-function Scorecard({ score, playerName }) {
+function InningsRecap({ summary, placeholder }) {
+  if (!summary?.recap) return <p className="match-innings-status" role="status">
+    {summary ? 'Preparing the innings summary…' : placeholder}
+  </p>
+  return <div className="match-innings-recap">
+    <h4>{summary.recap.source === 'ai' ? 'AI innings summary' : 'Innings summary'}</h4>
+    <p>{summary.recap.text}</p>
+    <ul aria-label="Innings highlights">
+      {summary.recap.highlights.map(highlight => <li key={highlight}>{highlight}</li>)}
+    </ul>
+  </div>
+}
+
+function Scorecard({ match, playerName, live, summaryRevision }) {
+  const { score } = match
+  const { current, previous, loaded, error, retry } = useInningsSummaries(match, live, summaryRevision)
   const teamName = id => score.teams.find(team => team.id === id)?.name
   const active = score.innings.at(-1)
   const first = score.innings.length > 1 ? score.innings[0] : null
+  const activeNumber = score.innings.length
+  const placeholder = error ? 'Innings summary could not be loaded.'
+    : loaded ? 'No innings summary was recorded.' : 'Loading innings summary…'
   return <section className="match-card match-scorecard" aria-labelledby="match-scorecard">
     <h2 id="match-scorecard">Player scorecard</h2>
-    <h3>{teamName(active.battingTeamId)} · Innings {score.innings.length}</h3>
+    {error && <button className="match-action" disabled={!live} onClick={retry}>Retry summaries</button>}
+    <h3>{teamName(active.battingTeamId)} · Innings {activeNumber}</h3>
+    {active.endReason && <InningsRecap summary={current.find(item => item.innings === activeNumber)} placeholder={placeholder} />}
     <InningsCard innings={active} playerName={playerName} />
     {first && <details>
       <summary>{teamName(first.battingTeamId)} · Innings 1</summary>
+      <InningsRecap summary={current.find(item => item.innings === 1)} placeholder={placeholder} />
       <InningsCard innings={first} playerName={playerName} />
+    </details>}
+    {previous.length > 0 && <details>
+      <summary>Previous round summaries</summary>
+      {previous.map(item => <div key={item.seq}>
+        <h3>{item.team} · Innings {item.innings}</h3>
+        <InningsRecap summary={item} />
+      </div>)}
     </details>}
   </section>
 }
@@ -267,8 +296,10 @@ export default function MatchCentre({ matchId, landing = false }) {
   }
   const chatListener = useRef(null)
   const onChat = useCallback(message => chatListener.current?.(message), [])
+  const [summaryRevision, setSummaryRevision] = useState(0)
+  const onInningsSummary = useCallback(() => setSummaryRevision(value => value + 1), [])
   const { match, balls, status, latestLive, leaderboardSeq, announcement, retry } = useMatch(
-    matchId, !landing, landing ? undefined : onChat,
+    matchId, !landing, landing ? undefined : onChat, landing ? undefined : onInningsSummary,
   )
   const live = status === 'live' || status === 'caught-up'
   const players = match ? new Map(match.score.teams.flatMap(team => team.players.map(player => [player.id, player.name]))) : null
@@ -308,7 +339,7 @@ export default function MatchCentre({ matchId, landing = false }) {
           <PredictionPanel match={match} status={status} updateSeq={leaderboardSeq} />
           <Leaderboard match={match} status={status} updateSeq={leaderboardSeq} />
           <BallFeed balls={balls} teams={match.score.teams} innings={match.score.innings} playerName={playerName} />
-          <Scorecard score={match.score} playerName={playerName} />
+          <Scorecard match={match} playerName={playerName} live={live} summaryRevision={summaryRevision} />
         </div>}
       </>}
     </main>

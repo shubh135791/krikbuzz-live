@@ -6,6 +6,7 @@ import { authenticate } from '../middleware/authenticate.js'
 import { authorize } from '../middleware/authorize.js'
 import { databaseReady } from '../config/database.js'
 import { getLeaderboard } from '../services/leaderboard.js'
+import { listInningsSummaries } from '../services/inningsSummaries.js'
 import { ballsSince, listMatches, prepareMatches } from '../services/matches.js'
 
 export const matchRouter = Router()
@@ -45,6 +46,16 @@ matchRouter.get('/:id/balls', async (req, res) => {
   })
   if (balls === null) return res.status(404).json({ error: 'Match not found.' })
   res.json({ balls })
+})
+
+matchRouter.get('/:id/innings-summaries', async (req, res) => {
+  const { roundId } = req.query
+  if (roundId !== undefined && (typeof roundId !== 'string' || !roundId.trim())) {
+    return res.status(400).json({ error: 'roundId must be a non-empty string.' })
+  }
+  const summaries = await listInningsSummaries(req.params.id, roundId)
+  if (!summaries) return res.status(404).json({ error: 'Match or round not found.' })
+  res.json({ summaries })
 })
 
 matchRouter.post('/:id/simulate', authenticate, authorize('admin'), simulate)

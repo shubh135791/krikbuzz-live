@@ -118,6 +118,11 @@
 .match-scorecard h3, .match-scorecard summary { margin-top: 10px; font-size: .8rem; color: var(--match-teal); font-weight: 850; }
 .match-scorecard details { border-top: 1px solid var(--match-line); margin-top: 15px; }
 .match-scorecard summary { cursor: pointer; min-height: 44px; padding-block: 12px; }
+.match-innings-recap { margin-block: 10px; padding: 12px; border-inline-start: 3px solid #248065; border-radius: 6px; background: #edf8f2; font-size: .85rem; }
+.match-innings-recap h4 { color: var(--match-teal); font-weight: 850; margin-bottom: 4px; }
+.match-innings-recap ul { list-style: disc; margin: 7px 0 0; padding-inline-start: 19px; }
+.match-innings-recap li + li { margin-top: 4px; }
+.match-innings-status { margin-block: 8px; color: var(--match-muted); font-size: .82rem; }
 .match-player-table { width: 100%; table-layout: auto; border-collapse: collapse; font-size: .73rem; text-align: right; }
 .match-player-table caption { margin: 12px 0 3px; color: var(--match-muted); text-align: left; font-weight: 850; }
 .match-player-table td, .match-player-table th { padding: 7px 3px; border-bottom: 1px solid #edf2f2; font-variant-numeric: tabular-nums; }

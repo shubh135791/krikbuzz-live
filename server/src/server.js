@@ -6,10 +6,12 @@ import { createSimulator } from './simulator/matchSimulator.js'
 import { config } from './config/env.js'
 import { createCommentaryProvider } from './services/commentaryProvider.js'
 import { startCommentaryWorker } from './services/commentaryWorker.js'
+import { createInningsSummaryProvider, startInningsSummaryWorker } from './services/inningsSummaryWorker.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
 
 const simulator = createSimulator('demo')
 let commentaryWorker
+let inningsSummaryWorker
 let retryTimer
 let stopping = false
 
@@ -37,6 +39,7 @@ async function startMatches() {
     if (!stopping) {
       simulator.start()
       commentaryWorker = startCommentaryWorker(config.openAiApiKey ? createCommentaryProvider({ apiKey: config.openAiApiKey }) : null)
+      inningsSummaryWorker = startInningsSummaryWorker(config.openAiApiKey ? createInningsSummaryProvider({ apiKey: config.openAiApiKey }) : undefined)
     }
   } catch (error) {
     if (stopping) return
@@ -56,7 +59,7 @@ function shutdown() {
   if (stopping) return
   stopping = true
   clearTimeout(retryTimer)
-  const stopped = Promise.all([simulator.stop(), hub.close(), commentaryWorker?.stop()])
+  const stopped = Promise.all([simulator.stop(), hub.close(), commentaryWorker?.stop(), inningsSummaryWorker?.stop()])
   server.close(async () => {
     await stopped
     await disconnectDatabase()

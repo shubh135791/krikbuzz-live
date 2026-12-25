@@ -11,7 +11,7 @@ async function getJson(path, signal) {
   return response.json()
 }
 
-export function useMatch(matchId, withHistory, onChat) {
+export function useMatch(matchId, withHistory, onChat, onInningsSummary) {
   const [view, setView] = useState({ status: 'loading' })
   const [announcement, setAnnouncement] = useState('')
   const [attempt, setAttempt] = useState(0)
@@ -56,6 +56,7 @@ export function useMatch(matchId, withHistory, onChat) {
         matchId,
         since: current.match.seq,
         onChat,
+        onInningsSummary,
         onCommentary: withHistory ? ({ roundId, seq, commentary }) => {
           mergeCommentary(roundId, new Map([[seq, commentary]]))
         } : undefined,
@@ -163,7 +164,7 @@ export function useMatch(matchId, withHistory, onChat) {
       window.removeEventListener('online', online)
       window.removeEventListener('offline', offline)
     }
-  }, [matchId, withHistory, attempt, onChat])
+  }, [matchId, withHistory, attempt, onChat, onInningsSummary])
 
   return {
     ...view,
