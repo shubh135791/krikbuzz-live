@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { applyDelivery, createMatch, scoringInput } from '../../../shared/scoring.js'
 import { subscribeToMatch } from '../services/matchFeed.js'
+import { readScorecard, saveScorecard } from '../services/scorecardStorage.js'
 
 async function getJson(path, signal) {
   const response = await fetch(path, {
@@ -24,6 +25,12 @@ export function useMatch(matchId, withHistory, onChat, onInningsSummary) {
     let connectedBefore = false
     let synced = false
     let loading = false
+    let cachedCursor
+
+    function remember(superseded) {
+      if (withHistory) void saveScorecard(current, superseded)
+    }
+
     function mergeCommentary(roundId, lines) {
       if (signal.aborted || current.match.roundId !== roundId || !lines.size) return
       const balls = current.balls.map(ball => {
@@ -71,8 +78,10 @@ export function useMatch(matchId, withHistory, onChat, onInningsSummary) {
             match: { id: matchId, seq: ball.seq, roundId: ball.roundId, score: nextScore },
             balls: withHistory ? [...(sameRound ? balls : []), ball] : [],
             latestLive: synced ? ball : null,
+            savedAt: Date.now(),
           }
           if (synced) {
+            remember()
             setView({ ...current, status: 'live' })
           }
         },
@@ -84,6 +93,8 @@ export function useMatch(matchId, withHistory, onChat, onInningsSummary) {
         onStatus(status) {
           synced = status === 'caught-up'
           if (synced) {
+            cachedCursor = undefined
+            remember()
             setView({ ...current, status: connectedBefore ? 'caught-up' : 'live' })
             const innings = current.match.score.innings.at(-1)
             setAnnouncement(connectedBefore
@@ -93,6 +104,14 @@ export function useMatch(matchId, withHistory, onChat, onInningsSummary) {
             connectedBefore = true
             if (withHistory) void refreshCommentary(current.match)
           } else {
+            if (status === 'invalid-subscription' && cachedCursor) {
+              const superseded = cachedCursor
+              cachedCursor = undefined
+              stop?.()
+              stop = undefined
+              void load(superseded)
+              return
+            }
             const phase = status === 'invalid-subscription' ? 'stale' : 'reconnecting'
             setView(previous => ({ ...previous, latestLive: null, status: phase }))
             setAnnouncement(phase === 'stale' ? 'Live updates unavailable.' : 'Reconnecting to the live score.')
@@ -118,35 +137,49 @@ export function useMatch(matchId, withHistory, onChat, onInningsSummary) {
       }
     }
 
-    async function load() {
+    async function load(superseded) {
       if (loading) return
-      if (!navigator.onLine) {
-        offline()
-        return
-      }
       loading = true
+      const startedOnline = navigator.onLine
       setView(current ? { ...current, status: 'reconnecting' } : { status: 'loading' })
       setAnnouncement('')
       try {
-        const { matches } = await getJson('/api/matches', signal)
-        const match = matches.find(item => item.id === matchId)
-        if (signal.aborted) return
-        if (!match) {
-          current = undefined
-          setView({ status: 'empty' })
-          return
+        if (startedOnline) {
+          try {
+            const { matches } = await getJson('/api/matches', signal)
+            const match = matches.find(item => item.id === matchId)
+            if (signal.aborted) return
+            if (!match) {
+              current = undefined
+              setView({ status: 'empty' })
+              return
+            }
+            const { balls } = withHistory ? await getJson(historyPath(match), signal) : { balls: [] }
+            if (signal.aborted) return
+            current = { match, balls, savedAt: Date.now() }
+            remember(superseded)
+            showCurrent()
+            return
+          } catch {
+            if (signal.aborted) return
+          }
         }
-        const { balls } = withHistory ? await getJson(historyPath(match), signal) : { balls: [] }
+
+        const snapshot = superseded ? null : await readScorecard(matchId)
         if (signal.aborted) return
-        current = { match, balls }
-        showCurrent()
-      } catch {
-        if (signal.aborted) return
-        if (!navigator.onLine) offline()
-        else if (current) setView({ ...current, status: 'stale' })
-        else setView({ status: 'error' })
+        if (snapshot) {
+          cachedCursor = snapshot
+          connectedBefore = true
+          current = { ...snapshot, balls: withHistory ? snapshot.balls : [] }
+          showCurrent()
+        } else if (navigator.onLine && current) {
+          setView({ ...current, status: 'stale' })
+        } else {
+          setView({ status: navigator.onLine ? 'error' : 'offline' })
+        }
       } finally {
         loading = false
+        if (!signal.aborted && !startedOnline && navigator.onLine && !current) void load()
       }
     }
 

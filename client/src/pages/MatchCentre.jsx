@@ -275,7 +275,7 @@ const stateText = {
   loading: 'Loading match…',
   empty: 'Match not found.',
   error: 'Could not load match data.',
-  offline: 'You are offline.',
+  offline: 'You are offline and this scorecard has not been saved on this device yet.',
 }
 
 export default function MatchCentre({ matchId, landing = false }) {
@@ -298,7 +298,7 @@ export default function MatchCentre({ matchId, landing = false }) {
   const onChat = useCallback(message => chatListener.current?.(message), [])
   const [summaryRevision, setSummaryRevision] = useState(0)
   const onInningsSummary = useCallback(() => setSummaryRevision(value => value + 1), [])
-  const { match, balls, status, latestLive, leaderboardSeq, announcement, retry } = useMatch(
+  const { match, balls, status, latestLive, leaderboardSeq, savedAt, announcement, retry } = useMatch(
     matchId, !landing, landing ? undefined : onChat, landing ? undefined : onInningsSummary,
   )
   const live = status === 'live' || status === 'caught-up'
@@ -322,6 +322,12 @@ export default function MatchCentre({ matchId, landing = false }) {
         {status === 'stale' && <div className="match-error">
           Live updates are unavailable. <button className="match-action" onClick={retry}>Reload score</button>
         </div>}
+        {!live && savedAt && <p className="match-error">
+          {status === 'offline' ? 'You are offline. Showing the last received score. ' : ''}
+          Last updated <time dateTime={new Date(savedAt).toISOString()}>
+            {new Date(savedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+          </time>.
+        </p>}
         {!landing && <nav className="match-views" aria-label="Match views">
           <button aria-pressed={tab === 'score'} onClick={() => selectView('score')}>Scorecard</button>
           <button aria-pressed={tab === 'chat'} onClick={() => selectView('chat')}>Fan chat</button>
