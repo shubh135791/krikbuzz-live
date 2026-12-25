@@ -28,7 +28,7 @@ try {
   }
   if (!signal.aborted) {
     console.info('Krikbuzz relay ' + config.instanceId + ' started as simulator and Redis publisher.')
-    jobs = startMatchJobs(config.openAiApiKey, config.vapid)
+    jobs = startMatchJobs(config)
     await publishThroughRedis({ ...config.redis, signal })
   }
 } finally {

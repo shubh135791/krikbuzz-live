@@ -55,7 +55,7 @@ export async function processCommentaryJob({ generate, signal, retryBaseMs = 500
 
 export function startCommentaryWorker(generate, { concurrency = 3 } = {}) {
   if (!generate) {
-    console.info('AI commentary disabled. Set OPENAI_API_KEY to process queued deliveries.')
+    console.info('AI commentary is disabled. The ball feed displays recorded outcomes.')
     return { stop: async () => {} }
   }
   const controller = new AbortController()

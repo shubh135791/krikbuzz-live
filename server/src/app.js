@@ -14,8 +14,8 @@ import { createChatModerator } from './services/chatModeration.js'
 import { createAskClassifier } from './services/askIntent.js'
 
 export function createApp({
-  moderateChat = createChatModerator({ apiKey: config.openAiApiKey }),
-  classifyAsk = createAskClassifier({ apiKey: config.openAiApiKey }),
+  moderateChat = createChatModerator({ apiKey: config.openAiApiKey, groqApiKey: config.groqApiKey }),
+  classifyAsk = createAskClassifier({ apiKey: config.openAiApiKey, groqApiKey: config.groqApiKey }),
 } = {}) {
   const app = express()
 

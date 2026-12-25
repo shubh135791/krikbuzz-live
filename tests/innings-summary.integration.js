@@ -127,6 +127,17 @@ test('innings recaps are unique, factual, and published even after the demo roll
     assert.match(saved[0].recap.highlights[0], /4 runs in over 1/)
     assert.deepEqual(await readSummaries(), saved)
     assert.equal(await processInningsSummary({ signal, matchId }), false)
+
+    for (let seq = 8; seq < 13; seq++) await recordBall(matchId, seq, { bowlerId, batRuns: 0 })
+    const rateLimited = createInningsSummaryProvider({
+      groqApiKey: 'groq-test',
+      request: async () => new Response(null, { status: 429 }),
+    })
+    assert.equal(await processInningsSummary({ generate: rateLimited, signal, matchId }), true)
+    const nextRecap = await readSummaries('?roundId=' + next.match.roundId)
+    assert.equal(nextRecap[0].recap.source, 'scorecard')
+    assert.equal(nextRecap[0].recap.highlights.length, 3)
+    assert.equal(await processInningsSummary({ signal, matchId }), false)
   } finally {
     release.resolve()
     await pending?.catch(() => {})

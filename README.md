@@ -225,7 +225,7 @@ WebSocket subscribers can add `leaderboard=1` to receive a `leaderboard` event w
 
 ## Fan chat API
 
-Set `OPENAI_API_KEY` in the server's private environment and restart the API to enable posting. The server submits the message text to the OpenAI moderation endpoint using `omni-moderation-latest`. It sends no account or match identifiers to the provider. The timeout is 3.5 seconds, with up to 16 moderation requests in flight per API process. Logs record the model, result, provider status and latency without message text or credentials. Chat returns a retryable 503 when the key is missing or moderation is unavailable.
+Set `GROQ_API_KEY` or `OPENAI_API_KEY` in the server's private environment and restart the API to enable posting. The API sends the text to Groq's safeguard model when the Groq key is set, otherwise it uses OpenAI's `omni-moderation-latest`. It sends no account or match identifiers. The timeout is 3.5 seconds, with up to 16 requests in flight per API process. Logs record the model, result and latency. Chat returns a retryable 503 when the key is missing, the provider quota is exhausted, or moderation is unavailable.
 
 Send `POST /api/matches/:id/chat` with a fan Bearer token and a JSON body such as `{"text":"What a cover drive!"}`. A successful request returns HTTP 201 with a `message` containing its `id`, `matchId`, `senderId`, `senderName`, `text` and `createdAt`. The server trims the text, enforces a length of 1 to 280, and takes the sender identity from the session.
 
@@ -246,6 +246,8 @@ Run `npm test -- tests/chat-moderation.test.js` and `node --test tests/chat.inte
 
 ## AI ball commentary
 
+When `GROQ_API_KEY` is set, Groq handles chat moderation, unmatched Ask questions, and innings summaries. The ball feed displays recorded outcomes to preserve the Groq Free quota. Innings summaries fall back to scorecard facts on a provider rate limit. Configure the same key on the API and the relay in Redis mode.
+
 Set `OPENAI_API_KEY` in the server's private environment and restart. Each new ball carries a commentary job in the same MongoDB document as the delivery. The score and ball feed publish as soon as the scoring transaction commits. The background worker allows up to three requests in flight per API process and uses an eight-second provider timeout. The lease on each job prevents duplicate workers from publishing a line and lets another worker recover the job after a process restart.
 
 The worker builds short wording options from the saved ball and its round roster. OpenAI (`gpt-4.1-mini`) chooses the clearest line. The worker only stores an exact match for an approved option. After a failure it delays the next attempt by 5, 10 and then 20 seconds. After four failures the row continues to show the recorded cricket outcome. Without a key the server displays those outcomes and keeps new commentary jobs pending. Balls stored before the commentary feature continue to show their recorded outcomes. The server logs pending jobs, exhausted jobs and the age of the next scheduled job every minute when the worker is running.
@@ -264,7 +266,7 @@ Supported stats include top scorer, top wicket taker, batter and team runs, wick
 
 **Who is the top performer?** returns `clarify` with `choices` containing a `label` and a follow-up `question` for top scorer and top wicket taker. Selecting an option submits that question with the requested team or innings scope.
 
-Common phrasings work without an API key. With `OPENAI_API_KEY`, the server also sends unmatched questions to OpenAI for classification into an allowed intent and optional named subject. The server checks that name against the question and roster. The API renders the answer from the MongoDB score snapshot and ball records through that sequence. The classifier supplies no answer text or database query. Unavailable stats and future predictions return a clear response.
+Common phrasings work without an API key. With `GROQ_API_KEY` or `OPENAI_API_KEY`, the server also classifies unmatched questions into an allowed intent and optional named subject. The server checks that name against the question and roster. The API renders the answer from the MongoDB score snapshot and ball records through that sequence. The classifier supplies no answer text or database query. Unavailable stats and future predictions receive explicit responses.
 
 Run `node --test tests/ask.integration.js` to verify the answer contract, seeded scorecard facts, scope across rounds, and provider validation with controlled responses.
 
