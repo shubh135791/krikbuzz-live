@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { isIP } from 'node:net'
 import { resolve } from 'node:path'
 import dotenv from 'dotenv'
 import mongoose from 'mongoose'
@@ -23,6 +24,8 @@ export function readConfig(env) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be a TCP port between 1 and 65535.')
   }
+  const host = env.HOST?.trim() ?? '127.0.0.1'
+  if (!isIP(host)) throw new Error('HOST must be an IPv4 or IPv6 bind address.')
 
   const clientOrigin = env.CLIENT_ORIGIN ?? 'http://localhost:3000'
   if (!URL.canParse(clientOrigin) || !/^https?:\/\//.test(clientOrigin) ||
@@ -73,9 +76,10 @@ export function readConfig(env) {
     }
   }
   return {
-    port, clientOrigin, jwtSecret, instanceId, vapid, secureCookies: mode === 'production',
+    host, port, clientOrigin, jwtSecret, instanceId, vapid, secureCookies: mode === 'production',
     redis: redisUrl ? { url: redisUrl, channel: redisChannel } : undefined,
     openAiApiKey: env.OPENAI_API_KEY?.trim(),
+    groqApiKey: env.GROQ_API_KEY?.trim(),
     database: { uri, dbName: databaseNames[mode] },
   }
 }

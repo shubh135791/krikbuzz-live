@@ -1,0 +1,15 @@
+**
+!Dockerfile
+!package.json
+!package-lock.json
+!client
+!client/**
+!server
+!server/**
+!shared
+!shared/**
+**/node_modules
+**/.env*
+**/.git
+**/dist
+**/*.log

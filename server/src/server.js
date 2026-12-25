@@ -32,7 +32,7 @@ async function startMatches() {
   if (stopping) return
   try {
     await prepareMatches()
-    if (!stopping && !config.redis) jobs = startMatchJobs(config.openAiApiKey, config.vapid)
+    if (!stopping && !config.redis) jobs = startMatchJobs(config)
   } catch (error) {
     if (stopping) return
     console.error('Match initialization failed. Retrying in 5s.', error.name)
@@ -40,9 +40,9 @@ async function startMatches() {
   }
 }
 
-const server = app.listen(config.port, '127.0.0.1', () => {
+const server = app.listen(config.port, config.host, () => {
   const mode = config.redis ? 'Redis subscriber' : 'standalone'
-  console.log(`Krikbuzz API ${config.instanceId} running at http://127.0.0.1:${config.port} (${mode})`)
+  console.log(`Krikbuzz API ${config.instanceId} listening on ${config.host} port ${config.port} (${mode})`)
   startDatabase()
 })
 
