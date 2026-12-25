@@ -57,6 +57,9 @@
 .match-watch:hover { background: #d7fae5; }
 .match-action { background: #e5f4ee; color: var(--match-teal); cursor: pointer; }
 .match-action:hover { background: #cdeadd; }
+.match-wicket-alerts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 13px; color: var(--match-muted); font-size: .85rem; }
+.match-wicket-alerts:has(span:empty):not(:has(button)) { display: none; }
+.match-wicket-alerts button:disabled { opacity: .65; cursor: default; }
 
 .match-strip {
   position: sticky;

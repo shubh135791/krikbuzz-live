@@ -32,7 +32,7 @@ async function startMatches() {
   if (stopping) return
   try {
     await prepareMatches()
-    if (!stopping && !config.redis) jobs = startMatchJobs(config.openAiApiKey)
+    if (!stopping && !config.redis) jobs = startMatchJobs(config.openAiApiKey, config.vapid)
   } catch (error) {
     if (stopping) return
     console.error('Match initialization failed. Retrying in 5s.', error.name)

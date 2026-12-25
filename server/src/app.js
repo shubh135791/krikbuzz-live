@@ -7,6 +7,7 @@ import { matchRouter } from './routes/matches.js'
 import { authRouter } from './routes/auth.js'
 import { createChatRouter } from './routes/chat.js'
 import { createAskRouter } from './routes/ask.js'
+import { createWicketPushRouter } from './routes/wicketPush.js'
 import { healthRouter } from './routes/health.js'
 import { notFound, handleError } from './middleware/errors.js'
 import { createChatModerator } from './services/chatModeration.js'
@@ -26,7 +27,8 @@ export function createApp({
   app.use(cors({ origin: config.clientOrigin }))
   app.use(express.json({ limit: '32kb' }))
 
-  app.use('/api/matches', matchRouter, createChatRouter(moderateChat), createAskRouter(classifyAsk))
+  app.use('/api/matches', matchRouter, createChatRouter(moderateChat), createAskRouter(classifyAsk),
+    createWicketPushRouter(config.vapid))
   app.use('/api', healthRouter, authRouter, notFound)
 
   // Only serve generated assets. The project root and .env stay private.

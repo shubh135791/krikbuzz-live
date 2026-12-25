@@ -11,6 +11,40 @@ self.addEventListener('install', event => {
   })())
 })
 
+self.addEventListener('push', event => {
+  event.waitUntil((async () => {
+    let payload
+    try {
+      payload = event.data?.json()
+    } catch {
+      return
+    }
+    if (typeof payload?.matchId !== 'string' || typeof payload.body !== 'string' ||
+        !Number.isSafeInteger(payload.seq) || payload.seq < 1) return
+
+    const path = '/match/' + encodeURIComponent(payload.matchId)
+    await self.registration.showNotification('Wicket!', {
+      body: payload.body,
+      icon: '/icon-192.png',
+      tag: 'wicket:' + payload.matchId + ':' + payload.seq,
+      data: { path },
+    })
+  })())
+})
+
+self.addEventListener('notificationclick', event => {
+  const { path } = event.notification.data ?? {}
+  event.notification.close()
+  if (typeof path !== 'string' || !/^\/match\/[^/?#\\]+$/.test(path)) return
+  event.waitUntil((async () => {
+    const url = new URL(path, self.location.origin).href
+    const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true })
+    const match = windows.find(window => window.url === url)
+    if (match) await match.focus()
+    else await self.clients.openWindow(url)
+  })())
+})
+
 self.addEventListener('activate', event => {
   event.waitUntil((async () => {
     const names = await caches.keys()

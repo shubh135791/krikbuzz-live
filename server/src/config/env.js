@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { resolve } from 'node:path'
 import dotenv from 'dotenv'
 import mongoose from 'mongoose'
+import { setVapidDetails } from 'web-push'
 
 dotenv.config({ path: resolve(import.meta.dirname, '../../../.env'), quiet: true })
 
@@ -60,8 +61,19 @@ export function readConfig(env) {
   if (!/^[\w:-]{1,120}$/.test(redisChannel)) {
     throw new Error('REDIS_CHANNEL must be 1–120 letters, digits, underscores, colons or hyphens.')
   }
+  const subject = env.VAPID_SUBJECT?.trim()
+  const publicKey = env.VAPID_PUBLIC_KEY?.trim()
+  const privateKey = env.VAPID_PRIVATE_KEY?.trim()
+  const vapid = subject || publicKey || privateKey ? { subject, publicKey, privateKey } : undefined
+  if (vapid) {
+    try {
+      setVapidDetails(subject, publicKey, privateKey)
+    } catch {
+      throw new Error('Configure a valid VAPID_SUBJECT and VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY pair.')
+    }
+  }
   return {
-    port, clientOrigin, jwtSecret, instanceId, secureCookies: mode === 'production',
+    port, clientOrigin, jwtSecret, instanceId, vapid, secureCookies: mode === 'production',
     redis: redisUrl ? { url: redisUrl, channel: redisChannel } : undefined,
     openAiApiKey: env.OPENAI_API_KEY?.trim(),
     database: { uri, dbName: databaseNames[mode] },

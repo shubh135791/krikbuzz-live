@@ -5,6 +5,7 @@ import { Activity, ArrowLeft, ArrowRight, Radio, UserRound } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import Leaderboard from '../components/Leaderboard.jsx'
 import PredictionPanel from '../components/PredictionPanel.jsx'
+import WicketAlerts from '../components/WicketAlerts.jsx'
 import Brand from '../components/Brand.jsx'
 import { useMatch } from '../hooks/useMatch.js'
 import { useInningsSummaries } from '../hooks/useInningsSummaries.js'
@@ -319,6 +320,7 @@ export default function MatchCentre({ matchId, landing = false }) {
       </section> : <>
         <MatchHero match={match} status={status} landing={landing} />
         {!landing && <ScoreStrip match={match} status={status} latestLive={latestLive} />}
+        {!landing && <WicketAlerts matchId={matchId} offline={status === 'offline'} />}
         {status === 'stale' && <div className="match-error">
           Live updates are unavailable. <button className="match-action" onClick={retry}>Reload score</button>
         </div>}
