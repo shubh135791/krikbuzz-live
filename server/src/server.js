@@ -5,23 +5,30 @@ import { subscribeThroughRedis } from './realtime/redisEvents.js'
 import { prepareMatches } from './services/matches.js'
 import { config } from './config/env.js'
 import { connectDatabase, disconnectDatabase } from './config/database.js'
+import { databaseErrorDetails } from './config/databaseError.js'
 import { startMatchJobs } from './services/matchJobs.js'
 
 let retryTimer
 let jobs
 let stopping = false
+let databaseConnectedOnce = false
 
-mongoose.connection.on('connected', () => console.log('MongoDB connected.'))
+mongoose.connection.on('connected', () => {
+  databaseConnectedOnce = true
+  console.log('MongoDB connected.')
+})
 mongoose.connection.on('disconnected', () => console.log('MongoDB disconnected.'))
-mongoose.connection.on('error', () => console.error('MongoDB connection error.'))
+mongoose.connection.on('error', (error) => {
+  if (databaseConnectedOnce) console.error('MongoDB connection error.', JSON.stringify(databaseErrorDetails(error)))
+})
 
 async function startDatabase() {
   try {
     await connectDatabase(config.database)
-  } catch {
+  } catch (error) {
     if (stopping) return
     // The driver handles reconnects after the first successful connection.
-    console.error('MongoDB unavailable. Check the replica set and configuration. Retrying in 5s.')
+    console.error('MongoDB unavailable. Retrying in 5s.', JSON.stringify(databaseErrorDetails(error)))
     retryTimer = setTimeout(startDatabase, 5000)
     return
   }
@@ -35,7 +42,7 @@ async function startMatches() {
     if (!stopping && !config.redis) jobs = startMatchJobs(config)
   } catch (error) {
     if (stopping) return
-    console.error('Match initialization failed. Retrying in 5s.', error.name)
+    console.error('Match initialization failed. Retrying in 5s.', JSON.stringify(databaseErrorDetails(error)))
     retryTimer = setTimeout(startMatches, 5000)
   }
 }
