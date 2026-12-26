@@ -88,7 +88,7 @@ button:not(:disabled) { cursor: pointer; }
   margin-top: 6px;
   transition: background 150ms ease;
 }
-.primary:enabled:hover { background: #00684d; }
+.primary:not(:disabled):hover { background: #00684d; }
 .primary:disabled, .sign-out:disabled { opacity: .7; cursor: wait; }
 .switch { margin-top: 27px; text-align: center; color: #506273; font-size: .93rem; }
 .switch a { color: #007556; font-weight: 800; }
@@ -106,6 +106,7 @@ button:not(:disabled) { cursor: pointer; }
 .profile-top { background: linear-gradient(90deg,#061b2bf7,#061b2b80), url('./assets/stadium.svg') center/cover; color: white; }
 .profile-top, .profile-info { padding: clamp(24px, 5vw, 38px); }
 .profile-top p { margin-bottom: 10px; color: #82efbe; font-weight: 700; }
+.profile-info .profile-watch { margin: 0 0 24px; }
 .profile-info dt { color: #536778; font-size: .88rem; }
 .profile-info dd { margin: 5px 0 24px; font-weight: 700; }
 .role { display: inline-block; border-radius: 20px; background: #dcf7ee; color: #04684c; padding: 4px 14px; text-transform: capitalize; }

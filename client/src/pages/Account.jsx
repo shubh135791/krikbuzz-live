@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { LogOut } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { LogOut, Play } from 'lucide-react'
 import { useAuth } from '../store/auth.js'
 import AdminControls from '../components/AdminControls.jsx'
 import Brand from '../components/Brand.jsx'
@@ -31,6 +32,9 @@ export default function Account() {
         <h1>Hi, {user.name}</h1>
       </div>
       <div className="profile-info">
+        <Link className="primary profile-watch" to="/match/demo">
+          <Play size={18} aria-hidden="true" />Watch live match
+        </Link>
         <dl>
           <dt>Email address</dt><dd>{user.email}</dd>
           <dt>Account role</dt><dd><span className="role">{user.role}</span></dd>
