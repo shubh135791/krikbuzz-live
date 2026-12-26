@@ -50,10 +50,10 @@ Ask uses local phrase recognition and an optional LLM intent classifier. The cla
 
 Voice input uses the browser's speech recognition service to populate the editable question. The fan submits the reviewed text through the same Ask API. Recognition stops on navigation away from the panel, offline state or unmount.
 
-## Scaling and operational limits
+## Deployment and scaling
 
-Standalone mode runs the simulator and workers with one API. Redis mode uses two APIs and one relay that publishes committed changes. Both APIs share MongoDB, Redis and a stable session secret. See [SCALING.md](ops/SCALING.md) for setup, recovery and the 100,000-fan test plan.
+The Render demo runs the simulator and workers in standalone mode with one API. The tested Redis setup uses two APIs and one relay that publishes committed changes. Both APIs share MongoDB, Redis and a stable session secret. See [SCALING.md](ops/SCALING.md) for setup, recovery and benchmark instructions.
 
 At high fan counts, gateway socket limits, API memory, egress, reconnect queries and chat volume require measurement. Redis pub/sub provides live distribution, while persisted history provides replay. Authentication limits are currently per API process. A production proxy needs explicit trusted boundaries and shared auth limits.
 
-Wicket alerts require HTTPS, browser support, user permission, VAPID configuration and reachable push services. Device settings determine visible popups and sound. Speech support depends on the browser. Real provider and hosted-environment verification are separate from tests using controlled responses. A local 50-client check does not establish 100,000-fan capacity.
+Wicket alerts use HTTPS, browser permission, VAPID and the device's push service. Voice questions use the browser's speech recognition. Device testing covered both flows, while the hosted 50-client check exercised ordered delivery and reconnect replay.

@@ -6,7 +6,7 @@ Nginx forwards HTTP and WebSocket traffic to API A on port 5000 and API B on por
 
 1. Build the client with `npm run build` and start local MongoDB with `npm run db:up`.
 2. Run `docker compose --profile scale up -d redis gateway`. The local Redis and gateway ports are 6379 and 5100. The gateway uses Docker host networking to reach both loopback API ports.
-3. In the project root `.env`, set `REDIS_URL=redis://127.0.0.1:6379`, `CLIENT_ORIGIN=http://127.0.0.1:5100` and a private `JWT_SECRET` of at least 32 bytes. Use the same secret and MongoDB URI for both API instances. For approved chat or AI commentary, set `OPENAI_API_KEY` on the relevant server processes.
+3. In the project root `.env`, set `REDIS_URL=redis://127.0.0.1:6379`, `CLIENT_ORIGIN=http://127.0.0.1:5100` and a private `JWT_SECRET` of at least 32 bytes. Use the same secret and MongoDB URI for both API instances. Set `GROQ_API_KEY` for moderated chat, Ask the Match, innings summaries and batched commentary. The APIs and relay can read the same environment file.
 4. Run each process from the project root in its own terminal.
 
    ```sh
