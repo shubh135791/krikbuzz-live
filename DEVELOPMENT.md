@@ -47,7 +47,7 @@ Mongoose selects the database explicitly by environment. Development uses krikbu
 
 ## Accounts and permissions
 
-Visit /signup and create a fan with a unique email and a password of at least eight characters (at most 72 UTF-8 bytes). The signup form opens /login with the new email prefilled. Successful login starts the browser session and opens /account or returns the fan to the match view they came from. The public status link and match history work without an account. Administrators have a demo match control on /account.
+Visit /signup and create a fan with a unique email and a password of at least eight characters (at most 72 UTF-8 bytes). The signup form opens /login, where the fan enters their email and password. Successful login starts the browser session and opens /account or returns the fan to the match view they came from. The public status link and match history work without an account. Administrators have a demo match control on /account.
 
 To test the admin role, set the three ADMIN variables in your private root .env with a new email and a strong, unique password. Run `npm run admin:create` once, then remove those variables. Log in with the new credentials and select **Verify admin access**. The command refuses to overwrite existing users. No shared test credentials are bundled.
 

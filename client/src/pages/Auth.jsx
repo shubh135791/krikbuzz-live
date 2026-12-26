@@ -31,12 +31,11 @@ export default function Auth({ mode }) {
   const [visible, setVisible] = useState(false)
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(signup ? signupSchema : loginSchema),
-    defaultValues: { email: state?.email ?? '' },
   })
   async function onSubmit(input) {
     try {
       await submit(mode, input)
-      if (signup) navigate('/login', { replace: true, state: { from: state?.from, email: input.email } })
+      if (signup) navigate('/login', { replace: true, state: { from: state?.from } })
     } catch (error) {
       const field = error.response?.data?.field
       setError(field || 'root', { message: errorMessage(error) }, { shouldFocus: true })
