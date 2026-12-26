@@ -6,7 +6,7 @@ const bearer = token => ({ headers: { Authorization: 'Bearer ' + token } })
 export const authApi = {
   restore: () => api.get('/auth/session', { headers: { 'X-Krikbuzz-Client': 'web' } }),
   login: input => api.post('/auth/login', input),
-  signup: input => api.post('/auth/signup', input),
+  signup: input => api.post('/auth/signup', input, { headers: { 'X-Krikbuzz-Client': 'web' } }),
   me: token => api.get('/auth/me', bearer(token)),
   logout: token => api.post('/auth/logout', null, bearer(token)),
   simulate: token => api.post('/matches/demo/simulate', {}, bearer(token)),

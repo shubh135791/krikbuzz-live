@@ -19,7 +19,12 @@ function sendSession(res, data, status) {
 export async function signup(req, res) {
   try {
     const result = await registerFan(req.body)
-    sendSession(res, result, 201)
+    if (req.get('X-Krikbuzz-Client') === 'web') {
+      // The web signup form sends the fan to sign in with the new account.
+      res.status(201).json(result)
+    } else {
+      sendSession(res, result, 201)
+    }
   } catch (error) {
     if (error.code !== 11000 || !error.keyPattern?.email) throw error
     res.status(409).json({ error: 'An account with this email already exists.', field: 'email' })

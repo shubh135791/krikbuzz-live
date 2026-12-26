@@ -18,6 +18,7 @@ const run = randomUUID()
 const fan = { name: '  Riya Rao  ', email: `fan-${run}@example.com`, password: randomUUID() }
 const adminEmail = `admin-${run}@example.com`
 const raceEmail = `race-${run}@example.com`
+const browserEmail = `browser-${run}@example.com`
 const bearer = token => 'Bearer ' + token
 const post = (path, body) => request(app).post('/api/auth/' + path).send(body)
 const credentials = { email: fan.email, password: fan.password }
@@ -36,7 +37,7 @@ before(async () => {
 after(async () => {
   try {
     if (mongoose.connection.name === 'krikbuzz_test' && mongoose.connection.readyState === 1) {
-      const ids = await User.find({ email: { $in: [fan.email, adminEmail, raceEmail] } }).distinct('_id')
+      const ids = await User.find({ email: { $in: [fan.email, adminEmail, raceEmail, browserEmail] } }).distinct('_id')
       await Session.deleteMany({ userId: { $in: ids } })
       await User.deleteMany({ _id: { $in: ids } })
     }
@@ -64,6 +65,21 @@ test('invalid input, blank passwords, oversized UTF-8 passwords and role injecti
     { password: '🏏'.repeat(19) }, { role: 'admin' }, { email: { $ne: null } },
   ]) await post('signup', { ...fan, ...invalid }).expect(400)
   assert.equal((await User.findById(signup.body.user.id)).role, 'fan')
+})
+
+test('web signup creates an account and returns a token, while login starts the browser session', async () => {
+  const agent = request.agent(app)
+  const webClient = 'X-Krikbuzz-Client'
+  const { body, headers } = await agent.post('/api/auth/signup').set(webClient, 'web')
+    .send({ ...fan, email: browserEmail }).expect(201)
+  assert.equal(body.user.email, browserEmail)
+  assert.equal(headers['set-cookie'], undefined)
+  await agent.get('/api/auth/me').set('Authorization', bearer(body.token)).expect(200, { user: body.user })
+  await agent.get('/api/auth/session').set(webClient, 'web').expect(200, { user: null })
+
+  const login = await agent.post('/api/auth/login').send({ ...credentials, email: browserEmail }).expect(200)
+  assert.match(login.headers['set-cookie'][0], /^kb_session=/)
+  await agent.get('/api/auth/session').set(webClient, 'web').expect(200, login.body)
 })
 
 test('the unique index rejects concurrent and case-insensitive duplicates', async () => {

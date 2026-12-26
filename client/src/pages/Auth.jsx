@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, useLocation } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Activity, ArrowRight, Eye, EyeOff, LoaderCircle, LockKeyhole, Mail, UserRound } from 'lucide-react'
@@ -25,15 +25,18 @@ function Field({ id, label, icon: Icon, error, hint, children, ...input }) {
 export default function Auth({ mode }) {
   const signup = mode === 'signup'
   const { state } = useLocation()
+  const navigate = useNavigate()
   const submit = useAuth(store => store.submit)
   const expired = useAuth(store => store.expired)
   const [visible, setVisible] = useState(false)
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: zodResolver(signup ? signupSchema : loginSchema),
+    defaultValues: { email: state?.email ?? '' },
   })
   async function onSubmit(input) {
     try {
       await submit(mode, input)
+      if (signup) navigate('/login', { replace: true, state: { from: state?.from, email: input.email } })
     } catch (error) {
       const field = error.response?.data?.field
       setError(field || 'root', { message: errorMessage(error) }, { shouldFocus: true })

@@ -19,8 +19,12 @@ export const useAuth = create((set, get) => ({
   },
   async submit(mode, input) {
     const { data } = await authApi[mode](input)
+    if (mode === 'signup') {
+      toast.success('Account created. Log in to continue.')
+      return
+    }
     set({ token: data.token, user: data.user, expired: false })
-    toast.success(mode === 'signup' ? 'Account created.' : 'Logged in.')
+    toast.success('Logged in.')
   },
   async request(operation) {
     const { token } = get()
