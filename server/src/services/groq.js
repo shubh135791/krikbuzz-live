@@ -1,7 +1,7 @@
 const endpoint = 'https://api.groq.com/openai/v1/chat/completions'
 export const groqRateLimited = Symbol('Groq rate limit')
 
-export function createGroqCompletion({ apiKey, model, request, safeguard = false }) {
+export function createGroqCompletion({ apiKey, model, request, safeguard = false, reasoningEffort = 'low' }) {
   let retryAt = 0
 
   return async (messages, signal) => {
@@ -13,7 +13,7 @@ export function createGroqCompletion({ apiKey, model, request, safeguard = false
       body: JSON.stringify({
         model,
         max_completion_tokens: 512,
-        ...(!safeguard && { reasoning_effort: 'low', response_format: { type: 'json_object' } }),
+        ...(!safeguard && { reasoning_effort: reasoningEffort, response_format: { type: 'json_object' } }),
         messages,
       }),
       signal,
@@ -28,7 +28,7 @@ export function createGroqCompletion({ apiKey, model, request, safeguard = false
     }
     const { choices } = await response.json()
     const choice = choices?.[0]
-    if (choice?.finish_reason !== 'stop') throw new Error('Incomplete Groq classification')
+    if (choice?.finish_reason !== 'stop') throw new Error('Incomplete Groq completion')
     return JSON.parse(choice.message.content)
   }
 }

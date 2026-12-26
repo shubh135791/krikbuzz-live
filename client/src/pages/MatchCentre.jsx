@@ -192,7 +192,9 @@ function BallFeed({ balls, playerName, teams, innings }) {
             <div className="match-delivery-number">{number}<BallChip ball={ball} /></div>
             <div>
               <p><strong>{playerName(ball.bowlerId)}</strong> to <strong>{playerName(ball.strikerId)}</strong></p>
-              <p className="match-commentary">{ball.commentary ?? outcome(ball)}</p>
+              <p className="match-commentary">{ball.commentary
+                ? <><strong>AI commentary</strong> · {ball.commentary}</>
+                : outcome(ball)}</p>
             </div>
           </li>)}
         </ol>

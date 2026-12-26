@@ -13,6 +13,7 @@ import { Match } from '../server/src/models/Match.js'
 import { attachMatchHub } from '../server/src/realtime/matchHub.js'
 import { createCommentaryProvider } from '../server/src/services/commentaryProvider.js'
 import { processCommentaryJob } from '../server/src/services/commentaryWorker.js'
+import { processGroqCommentaryBatch } from '../server/src/services/groqCommentary.js'
 import { ballsSince, prepareMatches, recordBall, seedMatch } from '../server/src/services/matches.js'
 
 const id = randomUUID()
@@ -53,9 +54,9 @@ async function until(check) {
   }
 }
 
-async function fan() {
+async function fan(matchId = id) {
   const events = []
-  const socket = new WebSocket(url.replace('http', 'ws') + '/ws?matchId=' + id + '&since=0&sync=1&commentary=1')
+  const socket = new WebSocket(url.replace('http', 'ws') + '/ws?matchId=' + matchId + '&since=0&sync=1&commentary=1')
   socket.onmessage = ({ data }) => events.push(JSON.parse(data))
   await until(() => events.some(event => event.type === 'caught-up'))
   return events
@@ -129,4 +130,43 @@ test('live balls get ahead of delayed commentary and the lines survive retries a
     phases.forEach(phase => phase.resolve())
     await Promise.allSettled(jobs)
   }
+})
+
+test('Groq saves a verified batch after live delivery and concurrent workers share the request budget', async () => {
+  const events = await fan('demo')
+  const { score } = (await Match.findById('demo')).toObject()
+  const bowlerId = score.teams[1].players[0].id
+  for (let cursor = 0; cursor < 4; cursor++) {
+    await recordBall('demo', cursor, { bowlerId, batRuns: cursor })
+  }
+  const gate = Promise.withResolvers()
+  let requests = 0
+  const request = async (_url, { body }) => {
+    requests++
+    const input = JSON.parse(body)
+    assert.equal(input.model, 'qwen/qwen3.8-27b')
+    assert.equal(input.reasoning_effort, 'none')
+    assert.equal(JSON.parse(input.messages[1].content).length, 4)
+    await gate.promise
+    return Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{"choices":[0,1,2,0]}' } }] })
+  }
+  const worker = () => processGroqCommentaryBatch({ apiKey: 'test-key', signal, request })
+  const results = Promise.all([worker(), worker()])
+  try {
+    await until(() => requests === 1)
+    await recordBall('demo', 4, { bowlerId, batRuns: 4, boundary: 4 })
+    await until(() => events.filter(event => event.type === 'ball').length === 5)
+    assert.equal(events.some(event => event.type === 'commentary'), false)
+  } finally {
+    gate.resolve()
+    await results
+  }
+  await until(() => events.filter(event => event.type === 'commentary').length === 4)
+  const replay = await ballsSince('demo', 0)
+  assert.equal(requests, 1)
+  assert.deepEqual(replay.filter(ball => ball.commentary).map(ball => ball.seq), [1, 2, 3, 4])
+  assert.match(replay[2].commentary, /2 runs off the bat/)
+  assert.equal(replay[4].commentary, undefined)
+  await worker()
+  assert.equal(requests, 1)
 })

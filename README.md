@@ -246,7 +246,7 @@ Run `npm test -- tests/chat-moderation.test.js` and `node --test tests/chat.inte
 
 ## AI ball commentary
 
-When `GROQ_API_KEY` is set, Groq handles chat moderation, unmatched Ask questions, and innings summaries. The ball feed displays recorded outcomes to preserve the Groq Free quota. Innings summaries fall back to scorecard facts on a provider rate limit. Configure the same key on the API and the relay in Redis mode.
+When `GROQ_API_KEY` is set, Groq handles chat moderation, unmatched Ask questions, innings summaries, and commentary on batches of recent demo balls. The commentary worker uses `qwen/qwen3.8-27b`, which has a separate quota from the models used by the other features. It selects factual server-provided lines for up to 12 recent deliveries in one request and reserves at most one request every 16 minutes in MongoDB. Balls outside a batch or affected by provider failure continue to show their recorded outcomes. This free mode provides some AI lines during a match. Every-ball AI coverage requires the OpenAI commentary mode and enough provider quota. Innings summaries fall back to scorecard facts on a provider rate limit. Configure the same key on the API and the relay in Redis mode.
 
 Set `OPENAI_API_KEY` in the server's private environment and restart. Each new ball carries a commentary job in the same MongoDB document as the delivery. The score and ball feed publish as soon as the scoring transaction commits. The background worker allows up to three requests in flight per API process and uses an eight-second provider timeout. The lease on each job prevents duplicate workers from publishing a line and lets another worker recover the job after a process restart.
 
