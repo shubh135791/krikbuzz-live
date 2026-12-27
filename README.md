@@ -70,3 +70,8 @@ npm run build
 ```
 
 The repository includes `DEVELOPMENT.md` for environment variables, API contracts and test account setup, `ARCHITECTURE.md` for system design, and `ops/SCALING.md` for the Redis setup.
+
+## AI usage log
+
+- **Development assistance:** I used AI tools for implementation help, debugging and test suggestions. The project was checked with unit tests, integration tests and live browser checks on Render.
+- **In the app:** Groq supports chat moderation, question understanding, innings summaries and commentary for selected deliveries. Match answers and commentary use recorded cricket data.
