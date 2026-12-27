@@ -4,6 +4,18 @@ A live cricket match centre built with React, Express, MongoDB, WebSockets and G
 
 [Open the live demo](https://krikbuzz-live-owep.onrender.com/match/demo)
 
+## Fan test login
+
+Use this demo account to try fan chat and predictions on the hosted match.
+
+| Field | Value |
+| --- | --- |
+| Email | `review-fan-18ded5ae@example.com` |
+| Password | `IXS_pzC2waw2dmKmguhwMqIK` |
+| Role | Fan |
+
+[Log in to the live demo](https://krikbuzz-live-owep.onrender.com/login)
+
 ## What Krikbuzz Live includes
 
 | Feature | What you can try |
